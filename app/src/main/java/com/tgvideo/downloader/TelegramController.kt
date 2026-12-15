@@ -56,7 +56,7 @@ class TelegramController(
     apiHash: String
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _step = MutableStateFlow(AuthStep.PHONE)
+    private val _step = MutableStateFlow(AuthStep.CONFIG)
     val step: StateFlow<AuthStep> = _step.asStateFlow()
     private val _status = MutableStateFlow("Connecting to Telegram…")
     val status: StateFlow<String> = _status.asStateFlow()
