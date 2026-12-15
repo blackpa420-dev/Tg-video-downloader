@@ -49,6 +49,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -113,13 +115,20 @@ fun TGDownloaderApp() {
     val videos = controller?.videos?.collectAsState()?.value.orEmpty()
     val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Cyan,
-        background = Ink,
-        surface = Panel,
-        onBackground = Color.White,
-        onSurface = Color.White
-    )) {
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = TelegramBlue, onPrimary = Color.White, secondary = Color(0xFF35A7DE),
+            background = Ink, surface = Panel, onBackground = TextPrimary, onSurface = TextPrimary,
+            surfaceVariant = Panel2, onSurfaceVariant = Muted
+        ),
+        typography = MaterialTheme.typography.copy(
+            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, color = TextPrimary),
+            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, color = TextPrimary),
+            bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.SansSerif, color = Muted),
+            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
+            titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold)
+        )
+    ) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(Color(0xFFEAF5FF), Color(0xFFF7FAFE), Color(0xFFEFF6FD)))
@@ -317,11 +326,13 @@ private fun AuthScreen(
     status: String,
     error: String,
     phone: String,
+    phoneCode: String,
     code: String,
     password: String,
     email: String,
     emailCode: String,
     onPhoneChange: (String) -> Unit,
+    onPhoneCodeChange: (String) -> Unit,
     onCodeChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
@@ -332,47 +343,72 @@ private fun AuthScreen(
     onEmailSubmit: () -> Unit,
     onEmailCodeSubmit: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(60.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.CloudDownload, null, tint = Cyan, modifier = Modifier.size(32.dp))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var countryMenuOpen by remember { mutableStateOf(false) }
+    val countries = listOf("Bangladesh" to "+880", "United States" to "+1", "United Kingdom" to "+44", "India" to "+91", "Pakistan" to "+92", "Nepal" to "+977", "Malaysia" to "+60", "Saudi Arabia" to "+966", "United Arab Emirates" to "+971", "Canada" to "+1", "Australia" to "+61", "Japan" to "+81", "Singapore" to "+65", "Turkey" to "+90")
+    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
+            Column(Modifier.padding(24.dp)) {
+                Surface(color = Color(0xFFE5F4FC), shape = RoundedCornerShape(19.dp), modifier = Modifier.size(58.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.CloudDownload, null, tint = TelegramBlue, modifier = Modifier.size(31.dp)) }
+                }
+                Spacer(Modifier.height(19.dp))
+                Text("Welcome to Telegram", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text(status, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 7.dp, bottom = 21.dp))
+                when (step) {
+                    AuthStep.PHONE -> {
+                        Text("Country", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Box {
+                            Surface(modifier = Modifier.fillMaxWidth().clickable { countryMenuOpen = true }, color = Color(0xFFF4F8FC), shape = RoundedCornerShape(13.dp), border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(countries.firstOrNull { it.second == phoneCode }?.first ?: "Choose country / code", color = TextPrimary, modifier = Modifier.weight(1f))
+                                    Text(phoneCode, color = TelegramBlue, fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Default.ExpandMore, null, tint = Muted)
+                                }
+                            }
+                            DropdownMenu(expanded = countryMenuOpen, onDismissRequest = { countryMenuOpen = false }) {
+                                countries.forEach { item -> DropdownMenuItem(text = { Text("${item.first}  ${item.second}") }, onClick = { onPhoneCodeChange(item.second); countryMenuOpen = false }) }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(value = phoneCode, onValueChange = onPhoneCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Country calling code") }, placeholder = { Text("+880") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(value = phone, onValueChange = { onPhoneChange(it.filter { ch -> ch.isDigit() }) }, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") }, placeholder = { Text("1XXXXXXXXX") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(17.dp))
+                        Button(onClick = onPhoneSubmit, enabled = phone.filter { it.isDigit() }.length >= 6 && phoneCode.startsWith("+"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Send, null); Text("  Send login code", fontSize = 15.sp) }
+                    }
+                    AuthStep.CODE -> {
+                        OutlinedTextField(code, onCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Telegram login code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(10.dp))
+                        FilledTonalButton(onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val pasted = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (pasted.isNotBlank()) onCodeChange(pasted.filter { it.isDigit() })
+                        }, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(13.dp)) { Icon(Icons.Default.ContentPaste, null); Text("  Paste code from clipboard") }
+                        Spacer(Modifier.height(15.dp))
+                        Button(onClick = onCodeSubmit, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Verify code", fontSize = 15.sp) }
+                    }
+                    AuthStep.PASSWORD -> {
+                        OutlinedTextField(password, onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Two-step verification password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(15.dp))
+                        Button(onClick = onPasswordSubmit, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Continue") }
+                    }
+                    AuthStep.EMAIL -> {
+                        OutlinedTextField(email, onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(15.dp))
+                        Button(onClick = onEmailSubmit, enabled = email.contains("@"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Send email code") }
+                    }
+                    AuthStep.EMAIL_CODE -> {
+                        OutlinedTextField(emailCode, onEmailCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email verification code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(15.dp))
+                        Button(onClick = onEmailCodeSubmit, enabled = emailCode.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Verify email code") }
+                    }
+                    else -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TelegramBlue) }
+                }
+                if (error.isNotBlank()) Text(error, color = Color(0xFFC33D48), fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 12.dp))
+                Text("Your Telegram login details are used only to connect this device.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 17.dp))
             }
         }
-        Spacer(Modifier.height(22.dp))
-        Text("Telegram sign in", fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text(status, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
-        when (step) {
-            AuthStep.PHONE -> {
-                OutlinedTextField(phone, onPhoneChange, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") }, placeholder = { Text("+8801XXXXXXXXX") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onPhoneSubmit, enabled = phone.trim().length >= 7, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Send, null); Text("  Send login code") }
-            }
-            AuthStep.CODE -> {
-                OutlinedTextField(code, onCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Telegram login code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onCodeSubmit, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Verify code") }
-            }
-            AuthStep.PASSWORD -> {
-                OutlinedTextField(password, onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Two-step verification password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onPasswordSubmit, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continue") }
-            }
-            AuthStep.EMAIL -> {
-                OutlinedTextField(email, onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), shape = RoundedCornerShape(14.dp))
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onEmailSubmit, enabled = email.contains("@"), modifier = Modifier.fillMaxWidth()) { Text("Send email code") }
-            }
-            AuthStep.EMAIL_CODE -> {
-                OutlinedTextField(emailCode, onEmailCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email verification code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onEmailCodeSubmit, enabled = emailCode.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Verify email code") }
-            }
-            else -> {
-                CircularProgressIndicator(color = Cyan)
-            }
-        }
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8B8B), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
-        Text("Only sign in to your own Telegram account. Your login code and password stay on this device.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 18.dp))
     }
 }
 
