@@ -107,6 +107,7 @@ fun TGDownloaderApp() {
     var activeTab by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
     val profileName = controller?.profileName?.collectAsState()?.value ?: "Telegram account"
+    val profileAvatarPath = controller?.profileAvatarPath?.collectAsState()?.value
 
     val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
     val status = controller?.status?.collectAsState()?.value ?: "Connect your Telegram account"
@@ -173,13 +174,11 @@ fun TGDownloaderApp() {
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            color = Color(0xFF123D56),
-                            shape = RoundedCornerShape(15.dp),
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.CloudDownload, null, tint = Cyan, modifier = Modifier.size(26.dp))
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFDCEFFA)), contentAlignment = Alignment.Center) {
+                            if (!profileAvatarPath.isNullOrBlank()) {
+                                AsyncImage(model = File(profileAvatarPath), contentDescription = "Telegram profile", modifier = Modifier.fillMaxSize().clip(CircleShape))
+                            } else {
+                                Icon(Icons.Default.Person, null, tint = TelegramBlue, modifier = Modifier.size(27.dp))
                             }
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -187,7 +186,7 @@ fun TGDownloaderApp() {
                             Text("TG Video Downloader", fontSize = 11.sp, color = Muted)
                             Text(status, fontSize = 10.sp, color = Muted, maxLines = 1)
                         }
-                        Surface(color = Color(0xFF153B32), shape = CircleShape) {
+                        Surface(color = Color(0xFFE1F5EA), shape = CircleShape) {
                             Text("CONNECTED", color = Color(0xFF16845B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                         }
                     }
@@ -199,10 +198,10 @@ fun TGDownloaderApp() {
                                 selectedChat = null
                                 activeTab = "Chats"
                             }) {
-                                Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(9.dp), tint = Color.White)
+                                Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(9.dp), tint = TextPrimary)
                             }
                             Column(Modifier.padding(start = 10.dp)) {
-                                Text(selectedChat!!.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                                Text(selectedChat!!.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                                 Text("Video history", color = Muted, fontSize = 11.sp)
                             }
                         }
@@ -433,14 +432,16 @@ private fun ChatCard(chat: TelegramChat, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = Color(0xFF1B3A50), shape = CircleShape, modifier = Modifier.size(43.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(chat.title.take(1).uppercase(), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE5F4FC)), contentAlignment = Alignment.Center) {
+                if (!chat.avatarPath.isNullOrBlank()) {
+                    AsyncImage(model = File(chat.avatarPath), contentDescription = chat.title, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                } else {
+                    Text(chat.title.take(1).uppercase(), color = TelegramBlue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                Text(chat.lastMessage.ifBlank { "Open chat video history" }, color = Muted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                Text(chat.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+                Text(chat.lastMessage.ifBlank { "Open chat video history" }, color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             }
             if (chat.unreadCount > 0) {
                 Surface(color = Color(0xFF1D6A67), shape = CircleShape) {
@@ -490,7 +491,7 @@ private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onPause: () 
                     if (video.downloaded) {
                         FilledTonalButton(onClick = onSave, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
                             Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(14.dp))
-                            Text("Gallery", fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
+                            Text(if (video.gallerySaved) "Saved" else "Save to gallery", fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
                         }
                     }
                 }
