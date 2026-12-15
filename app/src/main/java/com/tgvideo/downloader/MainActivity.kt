@@ -395,9 +395,13 @@ private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onSave: () -
                     Text("Downloading ${video.progress}%", color = Cyan, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    FilledTonalButton(onClick = onDownload, enabled = !video.downloaded, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
+                    FilledTonalButton(onClick = onDownload, enabled = !video.downloaded && !video.protectedContent, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
                         Icon(Icons.Default.Download, null, modifier = Modifier.size(14.dp))
-                        Text(if (video.downloaded) "Ready" else "Download", fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
+                        Text(when {
+                            video.protectedContent -> "Protected"
+                            video.downloaded -> "Ready"
+                            else -> "Download"
+                        }, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (video.downloaded) {
                         FilledTonalButton(onClick = onSave, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
