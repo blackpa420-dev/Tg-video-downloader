@@ -28,7 +28,9 @@ data class TelegramChat(
     val title: String,
     val lastMessage: String = "",
     val unreadCount: Int = 0,
-    val protectedContent: Boolean = false
+    val protectedContent: Boolean = false,
+    val avatarFileId: Int? = null,
+    val avatarPath: String? = null
 )
 
 data class TelegramVideo(
@@ -48,7 +50,8 @@ data class TelegramVideo(
     val downloaded: Boolean = false,
     val queued: Boolean = false,
     val paused: Boolean = false,
-    val protectedContent: Boolean = false
+    val protectedContent: Boolean = false,
+    val gallerySaved: Boolean = false
 )
 
 class TelegramController(
@@ -68,6 +71,11 @@ class TelegramController(
     val videos: StateFlow<List<TelegramVideo>> = _videos.asStateFlow()
     private val _downloads = MutableStateFlow<List<TelegramVideo>>(emptyList())
     val downloads: StateFlow<List<TelegramVideo>> = _downloads.asStateFlow()
+    private val _profileName = MutableStateFlow("Telegram account")
+    val profileName: StateFlow<String> = _profileName.asStateFlow()
+    private val _profileAvatarPath = MutableStateFlow<String?>(null)
+    val profileAvatarPath: StateFlow<String?> = _profileAvatarPath.asStateFlow()
+    private val gallerySavedKeys = mutableSetOf<String>()
     private val chatMap = LinkedHashMap<Long, TelegramChat>()
     private var activeChat: TelegramChat? = null
     private var oldestMessageId = 0L
@@ -133,6 +141,13 @@ class TelegramController(
                 _step.value = AuthStep.READY
                 _status.value = "Telegram connected"
                 _error.value = ""
+                runCatching {
+                    val me = client.send(TdApi.GetMe())
+                    _profileName.value = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { me.usernameOrPhone() }
+                    me.profilePhoto?.small?.id?.let { id ->
+                        client.send(TdApi.DownloadFile(id, 16, 0, 0, false))
+                    }
+                }
                 loadChats()
             }
             is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> {
@@ -166,7 +181,16 @@ class TelegramController(
             is TdApi.MessageDocument -> content.document.fileName
             else -> ""
         }
-        chatMap[chat.id] = TelegramChat(chat.id, chat.title, last, chat.unreadCount, chat.hasProtectedContent)
+        val old = chatMap[chat.id]
+        val avatarId = chat.photo?.small?.id
+        chatMap[chat.id] = TelegramChat(
+            chat.id, chat.title, last, chat.unreadCount, chat.hasProtectedContent,
+            avatarFileId = avatarId,
+            avatarPath = old?.avatarPath
+        )
+        if (avatarId != null && old?.avatarFileId != avatarId) {
+            scope.launch { runCatching { client.send(TdApi.DownloadFile(avatarId, 16, 0, 0, false)) } }
+        }
         publishChats()
     }
 
@@ -246,25 +270,26 @@ class TelegramController(
     fun loadOlderVideos() = scope.launch {
         val chat = activeChat ?: return@launch
         runCatching {
-            val history = client.send(TdApi.GetChatHistory(chat.id, oldestMessageId, 0, 100, false))
-            val found = history.messages.mapNotNull { message ->
-                val item = videoFromMessage(chat, message) ?: return@mapNotNull null
-                item
-            }
-            if (history.messages.isNotEmpty()) {
-                oldestMessageId = history.messages.minOf { it.id }.toLong()
-            }
+            val videoResults = client.send(
+                TdApi.SearchChatMessages(chat.id, null, "", null, oldestMessageId, 0, 100, TdApi.SearchMessagesFilterVideo())
+            )
+            val documentResults = client.send(
+                TdApi.SearchChatMessages(chat.id, null, "", null, oldestMessageId, 0, 100, TdApi.SearchMessagesFilterDocument())
+            )
+            val found = (videoResults.messages.asList() + documentResults.messages.asList())
+                .distinctBy { it.id }
+                .mapNotNull { videoFromMessage(chat, it) }
+            val ids = found.map { it.messageId }
+            if (ids.isNotEmpty()) oldestMessageId = ids.minOrNull() ?: oldestMessageId
             val merged = (_videos.value + found).distinctBy { it.key }
             _videos.value = merged.sortedByDescending { it.date }
             found.forEach { item ->
                 item.thumbnailFileId?.let { id ->
-                    scope.launch {
-                        runCatching { client.send(TdApi.DownloadFile(id, 16, 0, 0, false)) }
-                    }
+                    scope.launch { runCatching { client.send(TdApi.DownloadFile(id, 16, 0, 0, false)) } }
                 }
             }
-            _status.value = "Found ${_videos.value.size} videos in ${chat.title}"
-        }.onFailure { _error.value = it.message ?: "Could not read chat history" }
+            _status.value = if (found.isEmpty()) "No more videos found in ${chat.title}" else "Loaded ${found.size} more videos · ${_videos.value.size} total"
+        }.onFailure { _error.value = it.message ?: "Could not search chat videos" }
     }
 
     private fun videoFromMessage(chat: TelegramChat, message: TdApi.Message): TelegramVideo? {
@@ -367,10 +392,16 @@ class TelegramController(
     }
 
     private fun updateFile(file: TdApi.File) {
-        _videos.value = _videos.value.map { item ->
-            if (item.thumbnailFileId == file.id && file.local.isDownloadingCompleted) {
-                item.copy(thumbnailPath = file.local.path)
-            } else item
+        if (file.local.isDownloadingCompleted) {
+            chatMap.entries.forEach { entry ->
+                if (entry.value.avatarFileId == file.id) {
+                    entry.setValue(entry.value.copy(avatarPath = file.local.path))
+                    publishChats()
+                }
+            }
+            _videos.value = _videos.value.map { item ->
+                if (item.thumbnailFileId == file.id) item.copy(thumbnailPath = file.local.path) else item
+            }
         }
         val all = (_videos.value + _downloads.value).distinctBy { it.key }
         val matching = all.firstOrNull { it.fileId == file.id } ?: return
@@ -384,6 +415,24 @@ class TelegramController(
         )
         upsertDownload(updated)
         _videos.value = _videos.value.map { if (it.key == updated.key) updated else it }
+        if (updated.downloaded && updated.localPath != null && updated.key !in gallerySavedKeys) {
+            gallerySavedKeys.add(updated.key)
+            scope.launch {
+                runCatching { saveToGallery(updated) }.onSuccess { uri ->
+                    if (uri != null) {
+                        val saved = updated.copy(gallerySaved = true)
+                        upsertDownload(saved)
+                        _videos.value = _videos.value.map { if (it.key == saved.key) saved else it }
+                    } else {
+                        gallerySavedKeys.remove(updated.key)
+                        _error.value = "Downloaded, but automatic Gallery save failed."
+                    }
+                }.onFailure {
+                    gallerySavedKeys.remove(updated.key)
+                    _error.value = it.message ?: "Automatic Gallery save failed."
+                }
+            }
+        }
     }
 
     private fun upsertDownload(item: TelegramVideo) {
@@ -439,6 +488,9 @@ class TelegramController(
             it.title.contains(q, true) || it.chatTitle.contains(q, true)
         }
     }
+
+    private fun TdApi.User.usernameOrPhone(): String =
+        username.takeIf { it.isNotBlank() } ?: phoneNumber.takeIf { it.isNotBlank() } ?: "Telegram account"
 
     companion object {
         const val TELEGRAM_API_ID = 34421344
