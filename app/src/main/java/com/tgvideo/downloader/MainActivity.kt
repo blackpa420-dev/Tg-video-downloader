@@ -88,6 +88,8 @@ fun TGDownloaderApp() {
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var emailCode by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
@@ -134,12 +136,18 @@ fun TGDownloaderApp() {
                     phone = phone,
                     code = code,
                     password = password,
+                    email = email,
+                    emailCode = emailCode,
                     onPhoneChange = { phone = it },
                     onCodeChange = { code = it },
                     onPasswordChange = { password = it },
+                    onEmailChange = { email = it },
+                    onEmailCodeChange = { emailCode = it },
                     onPhoneSubmit = { controller?.submitPhone(phone) },
                     onCodeSubmit = { controller?.submitCode(code) },
-                    onPasswordSubmit = { controller?.submitPassword(password) }
+                    onPasswordSubmit = { controller?.submitPassword(password) },
+                    onEmailSubmit = { controller?.submitEmail(email) },
+                    onEmailCodeSubmit = { controller?.submitEmailCode(emailCode) }
                 )
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
@@ -298,12 +306,18 @@ private fun AuthScreen(
     phone: String,
     code: String,
     password: String,
+    email: String,
+    emailCode: String,
     onPhoneChange: (String) -> Unit,
     onCodeChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
+    onEmailCodeChange: (String) -> Unit,
     onPhoneSubmit: () -> Unit,
     onCodeSubmit: () -> Unit,
-    onPasswordSubmit: () -> Unit
+    onPasswordSubmit: () -> Unit,
+    onEmailSubmit: () -> Unit,
+    onEmailCodeSubmit: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(60.dp)) {
@@ -329,6 +343,16 @@ private fun AuthScreen(
                 OutlinedTextField(password, onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Two-step verification password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = onPasswordSubmit, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+            }
+            AuthStep.EMAIL -> {
+                OutlinedTextField(email, onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), shape = RoundedCornerShape(14.dp))
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onEmailSubmit, enabled = email.contains("@"), modifier = Modifier.fillMaxWidth()) { Text("Send email code") }
+            }
+            AuthStep.EMAIL_CODE -> {
+                OutlinedTextField(emailCode, onEmailCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email verification code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onEmailCodeSubmit, enabled = emailCode.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Verify email code") }
             }
             else -> {
                 CircularProgressIndicator(color = Cyan)
