@@ -9,6 +9,8 @@ import io.github.tdlibandroid.ktx.TdClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +69,7 @@ class TelegramController(
     private var activeChat: TelegramChat? = null
     private var oldestMessageId = 0L
     private var currentQuery = ""
+    private var searchJob: Job? = null
 
     private val client: TdClient
 
@@ -255,6 +258,7 @@ class TelegramController(
                     "${chat.id}:${message.id}", chat.id, message.id,
                     content.document.document.id, content.document.fileName.ifBlank { "Telegram video" },
                     chat.title, message.date, content.document.document.size.toLong(),
+                    thumbnailFileId = content.document.thumbnail?.file?.id,
                     protectedContent = chat.protectedContent
                 )
             }
@@ -271,7 +275,44 @@ class TelegramController(
 
     fun searchVideos(query: String) {
         currentQuery = query.trim()
-        _videos.value = _videos.value // Compose filters the loaded list; history remains intact.
+        val chat = activeChat ?: return
+        searchJob?.cancel()
+        if (currentQuery.isBlank()) {
+            oldestMessageId = 0
+            loadOlderVideos()
+            return
+        }
+        searchJob = scope.launch {
+            delay(450)
+            runCatching {
+                val result = client.send(
+                    TdApi.SearchChatMessages(
+                        chat.id, null, currentQuery, null, 0, 0, 100,
+                        TdApi.SearchMessagesFilterVideo()
+                    )
+                )
+                _videos.value = result.messages.mapNotNull { videoFromMessage(chat, it) }
+                _videos.value.forEach { item ->
+                    item.thumbnailFileId?.let { id ->
+                        launch { runCatching { client.send(TdApi.DownloadFile(id, 16, 0, 0, false)) } }
+                    }
+                }
+                _status.value = "Found ${_videos.value.size} matching videos"
+            }.onFailure { _error.value = it.message ?: "Video search failed" }
+        }
+    }
+
+    fun downloadBatch(items: List<TelegramVideo>) = scope.launch {
+        val allowed = items.filter { !it.protectedContent && !it.downloaded }
+        var started = 0
+        allowed.forEach { video ->
+            runCatching {
+                client.send(TdApi.AddFileToDownloads(video.fileId, video.chatId, video.messageId, 32))
+                upsertDownload(video.copy(progress = 0))
+                started++
+            }.onFailure { _error.value = it.message ?: "A video could not be queued" }
+        }
+        _status.value = "Added $started videos to the download queue"
     }
 
     fun download(video: TelegramVideo) = scope.launch {
