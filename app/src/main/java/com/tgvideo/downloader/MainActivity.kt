@@ -244,7 +244,7 @@ fun TGDownloaderApp() {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                                 val filtered = downloads.filter { it.title.contains(search, true) || it.chatTitle.contains(search, true) }
                                 items(filtered, key = { it.key }) { video ->
-                                    VideoCard(video, onDownload = { controller?.download(video) }, onSave = {
+                                    VideoCard(video, onDownload = { controller?.download(video) }, onPause = { controller?.togglePause(video) }, onSave = {
                                         scope.launch {
                                             val uri = controller?.saveToGallery(video)
                                             Toast.makeText(context, if (uri != null) "Saved to gallery" else "File not ready", Toast.LENGTH_SHORT).show()
