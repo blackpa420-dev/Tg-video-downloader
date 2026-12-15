@@ -268,7 +268,6 @@ class TelegramController(
 
     fun download(video: TelegramVideo) = scope.launch {
         runCatching {
-            if (chatMap[video.chatId]?.let { false } == true) return@runCatching
             client.send(TdApi.DownloadFile(video.fileId, 32, 0, 0, false))
             upsertDownload(video.copy(progress = 0))
             _status.value = "Downloading ${video.title}"
@@ -276,6 +275,11 @@ class TelegramController(
     }
 
     private fun updateFile(file: TdApi.File) {
+        _videos.value = _videos.value.map { item ->
+            if (item.thumbnailFileId == file.id && file.local.isDownloadingCompleted) {
+                item.copy(thumbnailPath = file.local.path)
+            } else item
+        }
         val all = (_videos.value + _downloads.value).distinctBy { it.key }
         val matching = all.firstOrNull { it.fileId == file.id } ?: return
         val total = file.expectedSize.coerceAtLeast(file.local.downloadedSize)
