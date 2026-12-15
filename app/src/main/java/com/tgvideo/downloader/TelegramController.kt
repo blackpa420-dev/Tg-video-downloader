@@ -65,6 +65,8 @@ class TelegramController(
     private val _status = MutableStateFlow("Connecting to Telegram…")
     val status: StateFlow<String> = _status.asStateFlow()
     private val _error = MutableStateFlow("")
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
     val error: StateFlow<String> = _error.asStateFlow()
     private val _chats = MutableStateFlow<List<TelegramChat>>(emptyList())
     val chats: StateFlow<List<TelegramChat>> = _chats.asStateFlow()
@@ -203,38 +205,53 @@ class TelegramController(
     }
 
     fun submitPhone(phone: String) = scope.launch {
+        _busy.value = true
         runCatching {
             client.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
             _error.value = ""
         }.onFailure { _error.value = it.message ?: "Could not submit phone number" }
+        _busy.value = false
     }
 
     fun submitCode(code: String) = scope.launch {
+        _busy.value = true
         runCatching {
             client.send(TdApi.CheckAuthenticationCode(code.trim()))
             _error.value = ""
         }.onFailure { _error.value = it.message ?: "Invalid login code" }
+        _busy.value = false
     }
 
     fun submitPassword(password: String) = scope.launch {
+        _busy.value = true
         runCatching {
             client.send(TdApi.CheckAuthenticationPassword(password))
             _error.value = ""
         }.onFailure { _error.value = it.message ?: "Incorrect password" }
+        _busy.value = false
     }
 
     fun submitEmail(email: String) = scope.launch {
+        _busy.value = true
         runCatching {
             client.send(TdApi.SetAuthenticationEmailAddress(email.trim()))
             _error.value = ""
         }.onFailure { _error.value = it.message ?: "Could not submit email address" }
+        _busy.value = false
     }
 
     fun submitEmailCode(code: String) = scope.launch {
+        _busy.value = true
         runCatching {
             client.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim())))
             _error.value = ""
         }.onFailure { _error.value = it.message ?: "Incorrect email code" }
+        _busy.value = false
+    }
+
+    fun logout() = scope.launch {
+        runCatching { client.send(TdApi.LogOut()) }
+            .onFailure { _error.value = it.message ?: "Could not log out" }
     }
 
     fun loadChats() = scope.launch {
