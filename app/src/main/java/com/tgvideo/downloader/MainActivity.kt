@@ -1,91 +1,427 @@
 package com.tgvideo.downloader
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Telegram
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { TGDownloaderScreen() }
+        setContent { TGDownloaderApp() }
+    }
+}
+
+private val Ink = Color(0xFF080D17)
+private val Panel = Color(0xFF121D2C)
+private val Panel2 = Color(0xFF19283A)
+private val Cyan = Color(0xFF52D6F4)
+private val Muted = Color(0xFF91A5BA)
+
+@Composable
+fun TGDownloaderApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var apiHash by remember { mutableStateOf(CredentialVault.read(context).orEmpty()) }
+    var controller by remember { mutableStateOf<TelegramController?>(null) }
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var activeTab by remember { mutableStateOf("Chats") }
+    var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
+
+    val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
+    val status = controller?.status?.collectAsState()?.value ?: "Connect your Telegram account"
+    val error = controller?.error?.collectAsState()?.value.orEmpty()
+    val chats = controller?.chats?.collectAsState()?.value.orEmpty()
+    val videos = controller?.videos?.collectAsState()?.value.orEmpty()
+    val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Cyan,
+        background = Ink,
+        surface = Panel,
+        onBackground = Color.White,
+        onSurface = Color.White
+    )) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF0D1A2B), Ink, Color(0xFF070B12)))
+            )
+        ) {
+            if (controller == null) {
+                ApiSetupScreen(
+                    apiHash = apiHash,
+                    onHashChange = { apiHash = it },
+                    onConnect = {
+                        val value = apiHash.trim()
+                        if (value.isNotBlank()) {
+                            CredentialVault.write(context, value)
+                            controller = runCatching { TelegramController(context, value) }.getOrElse {
+                                Toast.makeText(context, it.message ?: "Could not start Telegram", Toast.LENGTH_LONG).show()
+                                null
+                            }
+                        }
+                    }
+                )
+            } else if (step != AuthStep.READY) {
+                AuthScreen(
+                    step = step,
+                    status = status,
+                    error = error,
+                    phone = phone,
+                    code = code,
+                    password = password,
+                    onPhoneChange = { phone = it },
+                    onCodeChange = { code = it },
+                    onPasswordChange = { password = it },
+                    onPhoneSubmit = { controller?.submitPhone(phone) },
+                    onCodeSubmit = { controller?.submitCode(code) },
+                    onPasswordSubmit = { controller?.submitPassword(password) }
+                )
+            } else {
+                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = Color(0xFF123D56),
+                            shape = RoundedCornerShape(15.dp),
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.CloudDownload, null, tint = Cyan, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("TG Video Downloader", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text(status, fontSize = 11.sp, color = Muted)
+                        }
+                        Surface(color = Color(0xFF153B32), shape = CircleShape) {
+                            Text("CONNECTED", color = Color(0xFF70E0B2), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+                    if (selectedChat != null && activeTab == "Videos") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(color = Panel2, shape = CircleShape, modifier = Modifier.clickable {
+                                selectedChat = null
+                                activeTab = "Chats"
+                            }) {
+                                Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(9.dp), tint = Color.White)
+                            }
+                            Column(Modifier.padding(start = 10.dp)) {
+                                Text(selectedChat!!.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                                Text("Video history", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        SearchField(search, { search = it; controller?.searchVideos(it) }, "Search videos in this chat")
+                        Spacer(Modifier.height(12.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                            val filtered = videos.filter { search.isBlank() || it.title.contains(search, true) }
+                            items(filtered, key = { it.key }) { video ->
+                                VideoCard(video, onDownload = { controller?.download(video) }, onSave = {
+                                    scope.launch {
+                                        val uri = controller?.saveToGallery(video)
+                                        Toast.makeText(context, if (uri != null) "Saved to gallery" else "Download the video first", Toast.LENGTH_SHORT).show()
+                                    }
+                                })
+                            }
+                            item {
+                                FilledTonalButton(onClick = { controller?.loadOlderVideos() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Load older videos")
+                                }
+                            }
+                            if (filtered.isEmpty()) item { EmptyState("No videos loaded yet", "Tap Load older videos to scan more history.") }
+                        }
+                    } else {
+                        Text("Your Telegram library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        Text("Browse chats and collect videos you can save.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+                        Spacer(Modifier.height(16.dp))
+                        SearchField(search, { search = it }, "Search chats or downloads")
+                        Spacer(Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Chats", "Downloads").forEach { tab ->
+                                FilterChip(selected = activeTab == tab, onClick = { activeTab = tab; search = "" }, label = { Text(tab) })
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (activeTab == "Chats") {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
+                                val filtered = chats.filter { it.title.contains(search, true) || it.lastMessage.contains(search, true) }
+                                items(filtered, key = { it.id }) { chat ->
+                                    ChatCard(chat) {
+                                        selectedChat = chat
+                                        search = ""
+                                        activeTab = "Videos"
+                                        controller?.openChat(chat)
+                                    }
+                                }
+                                item {
+                                    FilledTonalButton(onClick = { controller?.loadMoreChats() }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Load more chats")
+                                    }
+                                }
+                                if (filtered.isEmpty()) item { EmptyState("No chats found", "Your accessible Telegram chats will appear here.") }
+                            }
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                                val filtered = downloads.filter { it.title.contains(search, true) || it.chatTitle.contains(search, true) }
+                                items(filtered, key = { it.key }) { video ->
+                                    VideoCard(video, onDownload = { controller?.download(video) }, onSave = {
+                                        scope.launch {
+                                            val uri = controller?.saveToGallery(video)
+                                            Toast.makeText(context, if (uri != null) "Saved to gallery" else "File not ready", Toast.LENGTH_SHORT).show()
+                                        }
+                                    })
+                                }
+                                if (filtered.isEmpty()) item { EmptyState("No downloads yet", "Videos you download will appear here.") }
+                            }
+                        }
+                    }
+                    if (error.isNotBlank()) {
+                        Text(error, color = Color(0xFFFF8B8B), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    Text("Protected Telegram content cannot be downloaded.", color = Color(0xFF70869D), fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
     }
 }
 
 @Composable
-fun TGDownloaderScreen() {
-    val bg = Color(0xFF080D18)
-    val panel = Color(0xFF121C2D)
-    val cyan = Color(0xFF39D5F6)
-    var query by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf("Chats") }
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = cyan, background = bg, surface = panel,
-        onBackground = Color.White, onSurface = Color.White
-    )) {
-        Column(Modifier.fillMaxSize().background(bg).padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF123B58), modifier = Modifier.size(48.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.CloudDownload, null, tint = cyan, modifier = Modifier.size(28.dp))
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("TG Video Downloader", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("Your Telegram media library", color = Color(0xFF8FA5BC), fontSize = 12.sp)
+private fun ApiSetupScreen(apiHash: String, onHashChange: (String) -> Unit, onConnect: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(62.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Telegram, null, tint = Cyan, modifier = Modifier.size(34.dp))
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("Connect Telegram", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Enter your Telegram API hash to start a private TDLib session.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
+        OutlinedTextField(
+            value = apiHash,
+            onValueChange = onHashChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Telegram API Hash") },
+            placeholder = { Text("Paste API hash from my.telegram.org") },
+            singleLine = true,
+            shape = RoundedCornerShape(15.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = onConnect, enabled = apiHash.trim().isNotEmpty(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Default.Lock, null, modifier = Modifier.size(17.dp))
+            Text("  Connect securely", modifier = Modifier.padding(vertical = 5.dp))
+        }
+        Text("Your API hash is encrypted with Android Keystore on this device. It is not sent to our server.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Get your API ID/hash from my.telegram.org. API ID is already configured in this app.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+    }
+}
+
+@Composable
+private fun AuthScreen(
+    step: AuthStep,
+    status: String,
+    error: String,
+    phone: String,
+    code: String,
+    password: String,
+    onPhoneChange: (String) -> Unit,
+    onCodeChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onPhoneSubmit: () -> Unit,
+    onCodeSubmit: () -> Unit,
+    onPasswordSubmit: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(60.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Telegram, null, tint = Cyan, modifier = Modifier.size(32.dp))
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("Telegram sign in", fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text(status, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        when (step) {
+            AuthStep.PHONE -> {
+                OutlinedTextField(phone, onPhoneChange, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") }, placeholder = { Text("+8801XXXXXXXXX") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onPhoneSubmit, enabled = phone.trim().length >= 7, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Send, null); Text("  Send login code") }
+            }
+            AuthStep.CODE -> {
+                OutlinedTextField(code, onCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Telegram login code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onCodeSubmit, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Verify code") }
+            }
+            AuthStep.PASSWORD -> {
+                OutlinedTextField(password, onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Two-step verification password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onPasswordSubmit, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+            }
+            else -> {
+                CircularProgressIndicator(color = Cyan)
+            }
+        }
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF8B8B), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Only sign in to your own Telegram account. Your login code and password stay on this device.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 18.dp))
+    }
+}
+
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit, hint: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(hint, color = Muted) },
+        leadingIcon = { Icon(Icons.Default.Search, null, tint = Cyan) },
+        singleLine = true,
+        shape = RoundedCornerShape(15.dp)
+    )
+}
+
+@Composable
+private fun ChatCard(chat: TelegramChat, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(color = Color(0xFF1B3A50), shape = CircleShape, modifier = Modifier.size(43.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(chat.title.take(1).uppercase(), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
             }
-            Spacer(Modifier.height(28.dp))
-            Text("Your media, in one place.", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("Connect Telegram to browse chats and videos.", color = Color(0xFF9BAEC3), modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(22.dp))
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search chats or videos") },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = cyan) },
-                singleLine = true, shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = cyan, unfocusedBorderColor = Color(0xFF29384D),
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White
-                )
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("Chats", "Videos", "Downloads").forEach {
-                    FilterChip(selected = tab == it, onClick = { tab = it }, label = { Text(it) })
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(chat.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                Text(chat.lastMessage.ifBlank { "Open chat video history" }, color = Muted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            }
+            if (chat.unreadCount > 0) {
+                Surface(color = Color(0xFF1D6A67), shape = CircleShape) {
+                    Text(chat.unreadCount.toString(), color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            Surface(color = panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("Telegram connection", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("The Telegram sign-in and media browser are not connected yet. This starter screen is ready for the next integration step.", color = Color(0xFF9BAEC3), fontSize = 13.sp, lineHeight = 19.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                        Text("Telegram connection coming next")
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text("Only media you are allowed to save can be downloaded.", color = Color(0xFF71869D), fontSize = 11.sp)
         }
     }
+}
+
+@Composable
+private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onSave: () -> Unit) {
+    Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(88.dp, 66.dp).clip(RoundedCornerShape(11.dp)).background(Panel2),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!video.thumbnailPath.isNullOrBlank()) {
+                    AsyncImage(model = File(video.thumbnailPath), contentDescription = null, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(Icons.Default.Movie, null, tint = Cyan, modifier = Modifier.size(29.dp))
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(video.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2)
+                Text(video.chatTitle, color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(video.date * 1000L)) + "  ·  " + readableSize(video.size), color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 3.dp))
+                if (video.progress in 1..99) {
+                    Text("Downloading ${video.progress}%", color = Cyan, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    FilledTonalButton(onClick = onDownload, enabled = !video.downloaded, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.Download, null, modifier = Modifier.size(14.dp))
+                        Text(if (video.downloaded) "Ready" else "Download", fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    if (video.downloaded) {
+                        FilledTonalButton(onClick = onSave, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
+                            Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(14.dp))
+                            Text("Gallery", fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Movie, null, tint = Color(0xFF55738C), modifier = Modifier.size(35.dp))
+        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+        Text(subtitle, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+private fun readableSize(bytes: Long): String {
+    if (bytes <= 0) return "Size unknown"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024) String.format("%.1f GB", mb / 1024) else String.format("%.1f MB", mb)
 }
