@@ -46,6 +46,8 @@ data class TelegramVideo(
     val localPath: String? = null,
     val progress: Int = 0,
     val downloaded: Boolean = false,
+    val queued: Boolean = false,
+    val paused: Boolean = false,
     val protectedContent: Boolean = false
 )
 
@@ -103,6 +105,7 @@ class TelegramController(
                 }
             }
             is TdApi.UpdateFile -> updateFile(update.file)
+            is TdApi.UpdateFileDownload -> updateDownloadPause(update.fileId, update.isPaused)
             is TdApi.UpdateNewMessage -> {
                 val chat = chatMap[update.message.chatId]
                 if (chat != null && update.message.chatId == activeChat?.id) {
@@ -332,7 +335,7 @@ class TelegramController(
         allowed.forEach { video ->
             runCatching {
                 client.send(TdApi.AddFileToDownloads(video.fileId, video.chatId, video.messageId, 32))
-                upsertDownload(video.copy(progress = 0))
+                upsertDownload(video.copy(progress = 0, queued = true, paused = false))
                 started++
             }.onFailure { _error.value = it.message ?: "A video could not be queued" }
         }
@@ -343,9 +346,24 @@ class TelegramController(
         runCatching {
             check(!video.protectedContent) { "This chat has restricted saving. Telegram does not allow downloading this content." }
             client.send(TdApi.AddFileToDownloads(video.fileId, video.chatId, video.messageId, 32))
-            upsertDownload(video.copy(progress = 0))
+            upsertDownload(video.copy(progress = 0, queued = true, paused = false))
             _status.value = "Downloading ${video.title}"
         }.onFailure { _error.value = it.message ?: "Download could not start" }
+    }
+
+    fun togglePause(video: TelegramVideo) = scope.launch {
+        runCatching {
+            val nextPaused = !video.paused
+            client.send(TdApi.ToggleDownloadIsPaused(video.fileId, nextPaused))
+            val updated = video.copy(paused = nextPaused, queued = true)
+            upsertDownload(updated)
+            _videos.value = _videos.value.map { if (it.key == video.key) updated else it }
+        }.onFailure { _error.value = it.message ?: "Could not change download state" }
+    }
+
+    private fun updateDownloadPause(fileId: Int, isPaused: Boolean) {
+        _downloads.value = _downloads.value.map { if (it.fileId == fileId) it.copy(paused = isPaused, queued = true) else it }
+        _videos.value = _videos.value.map { if (it.fileId == fileId) it.copy(paused = isPaused, queued = true) else it }
     }
 
     private fun updateFile(file: TdApi.File) {
@@ -361,7 +379,8 @@ class TelegramController(
         val updated = matching.copy(
             progress = percent,
             localPath = file.local.path.takeIf { it.isNotBlank() && file.local.isDownloadingCompleted },
-            downloaded = file.local.isDownloadingCompleted
+            downloaded = file.local.isDownloadingCompleted,
+            queued = !file.local.isDownloadingCompleted
         )
         upsertDownload(updated)
         _videos.value = _videos.value.map { if (it.key == updated.key) updated else it }
