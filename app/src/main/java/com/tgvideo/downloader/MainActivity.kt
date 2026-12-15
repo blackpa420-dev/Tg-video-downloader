@@ -1,6 +1,9 @@
 package com.tgvideo.downloader
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,6 +33,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,7 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -56,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -73,11 +80,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val Ink = Color(0xFF080D17)
-private val Panel = Color(0xFF121D2C)
-private val Panel2 = Color(0xFF19283A)
-private val Cyan = Color(0xFF52D6F4)
-private val Muted = Color(0xFF91A5BA)
+private val Ink = Color(0xFFF4F8FE)
+private val Panel = Color(0xFFFFFFFF)
+private val Panel2 = Color(0xFFEAF2FC)
+private val Cyan = Color(0xFF229ED9)
+private val Muted = Color(0xFF718096)
+private val TelegramBlue = Color(0xFF229ED9)
+private val TextPrimary = Color(0xFF172B3A)
+private val BorderSoft = Color(0xFFE2EAF3)
 
 @Composable
 fun TGDownloaderApp() {
@@ -86,6 +96,7 @@ fun TGDownloaderApp() {
     var apiHash by remember { mutableStateOf(CredentialVault.read(context).orEmpty()) }
     var controller by remember { mutableStateOf<TelegramController?>(null) }
     var phone by remember { mutableStateOf("") }
+    var phoneCode by remember { mutableStateOf("+880") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -93,6 +104,7 @@ fun TGDownloaderApp() {
     var search by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
+    val profileName = controller?.profileName?.collectAsState()?.value ?: "Telegram account"
 
     val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
     val status = controller?.status?.collectAsState()?.value ?: "Connect your Telegram account"
@@ -110,7 +122,7 @@ fun TGDownloaderApp() {
     )) {
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF0D1A2B), Ink, Color(0xFF070B12)))
+                Brush.verticalGradient(listOf(Color(0xFFEAF5FF), Color(0xFFF7FAFE), Color(0xFFEFF6FD)))
             )
         ) {
             if (controller == null) {
@@ -138,12 +150,12 @@ fun TGDownloaderApp() {
                     password = password,
                     email = email,
                     emailCode = emailCode,
-                    onPhoneChange = { phone = it },
+                    onPhoneChange = { phone = it },\n                    onPhoneCodeChange = { phoneCode = it },
                     onCodeChange = { code = it },
                     onPasswordChange = { password = it },
                     onEmailChange = { email = it },
                     onEmailCodeChange = { emailCode = it },
-                    onPhoneSubmit = { controller?.submitPhone(phone) },
+                    onPhoneSubmit = { controller?.submitPhone(phoneCode + phone.filter { it.isDigit() }) },
                     onCodeSubmit = { controller?.submitCode(code) },
                     onPasswordSubmit = { controller?.submitPassword(password) },
                     onEmailSubmit = { controller?.submitEmail(email) },
@@ -162,11 +174,12 @@ fun TGDownloaderApp() {
                             }
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("TG Video Downloader", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                            Text(status, fontSize = 11.sp, color = Muted)
+                            Text(profileName, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("TG Video Downloader", fontSize = 11.sp, color = Muted)
+                            Text(status, fontSize = 10.sp, color = Muted, maxLines = 1)
                         }
                         Surface(color = Color(0xFF153B32), shape = CircleShape) {
-                            Text("CONNECTED", color = Color(0xFF70E0B2), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                            Text("CONNECTED", color = Color(0xFF16845B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                         }
                     }
 
@@ -211,8 +224,8 @@ fun TGDownloaderApp() {
                             if (filteredVideos.isEmpty()) item { EmptyState("No videos loaded yet", "Tap Load older videos to scan more history.") }
                         }
                     } else {
-                        Text("Your Telegram library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                        Text("Browse chats and collect videos you can save.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+                        Text("Chats", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text("Your Telegram conversations and video library.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
                         Spacer(Modifier.height(16.dp))
                         SearchField(search, { search = it }, "Search chats or downloads")
                         Spacer(Modifier.height(14.dp))
@@ -454,7 +467,7 @@ private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onPause: () 
 private fun EmptyState(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.Movie, null, tint = Color(0xFF55738C), modifier = Modifier.size(35.dp))
-        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+        Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         Text(subtitle, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
