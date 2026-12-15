@@ -72,6 +72,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.VideoView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,6 +136,7 @@ fun TGDownloaderApp() {
     val error = controller?.error?.collectAsState()?.value.orEmpty()
     val chats = controller?.chats?.collectAsState()?.value.orEmpty()
     val videos = controller?.videos?.collectAsState()?.value.orEmpty()
+    val chatMessages = controller?.chatMessages?.collectAsState()?.value.orEmpty()
     val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
     val busy = controller?.busy?.collectAsState()?.value ?: false
 
@@ -226,7 +229,7 @@ fun TGDownloaderApp() {
                     }
 
                     Spacer(Modifier.height(22.dp))
-                    if (selectedChat != null && activeTab == "Videos") {
+                    if (selectedChat != null && activeTab == "Chat") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(color = Panel2, shape = CircleShape, modifier = Modifier.clickable {
                                 selectedChat = null
@@ -234,36 +237,22 @@ fun TGDownloaderApp() {
                             }) {
                                 Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(9.dp), tint = TextPrimary)
                             }
-                            Column(Modifier.padding(start = 10.dp)) {
-                                Text(selectedChat!!.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                                Text("Video history", color = Muted, fontSize = 11.sp)
+                            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                Text(selectedChat!!.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                                Text("${chatMessages.size} messages loaded", color = Muted, fontSize = 11.sp)
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        SearchField(search, { search = it; controller?.searchVideos(it) }, "Search videos in this chat")
-                        Spacer(Modifier.height(10.dp))
-                        val filteredVideos = videos.filter { search.isBlank() || it.title.contains(search, true) }
-                        FilledTonalButton(
-                            onClick = { controller?.downloadBatch(filteredVideos) },
-                            enabled = filteredVideos.any { !it.downloaded && !it.protectedContent },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Download all shown videos") }
-                        Spacer(Modifier.height(10.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                            items(filteredVideos, key = { it.key }) { video ->
-                                VideoCard(video, onDownload = { controller?.download(video) }, onPause = { controller?.togglePause(video) }, onSave = {
-                                    scope.launch {
-                                        val uri = controller?.saveToGallery(video)
-                                        Toast.makeText(context, if (uri != null) "Saved to gallery" else "Download the video first", Toast.LENGTH_SHORT).show()
-                                    }
-                                })
-                            }
+                        Spacer(Modifier.height(12.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
                             item {
-                                FilledTonalButton(onClick = { controller?.loadOlderVideos() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Load older videos")
+                                FilledTonalButton(onClick = { controller?.loadOlderChatMessages() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Load older messages")
                                 }
                             }
-                            if (filteredVideos.isEmpty()) item { EmptyState("No videos loaded yet", "Tap Load older videos to scan more history.") }
+                            items(chatMessages, key = { it.key }) { message ->
+                                ChatMessageBubble(message, onPlay = { controller?.playChatMedia(message) })
+                            }
+                            if (chatMessages.isEmpty()) item { EmptyState("No messages found", "This chat may not have any messages available yet.") }
                         }
                     } else {
                         Text("Chats", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
@@ -284,7 +273,7 @@ fun TGDownloaderApp() {
                                     ChatCard(chat) {
                                         selectedChat = chat
                                         search = ""
-                                        activeTab = "Videos"
+                                        activeTab = "Chat"
                                         controller?.openChat(chat)
                                     }
                                 }
@@ -480,6 +469,50 @@ private fun SearchField(value: String, onChange: (String) -> Unit, hint: String)
         singleLine = true,
         shape = RoundedCornerShape(15.dp)
     )
+}
+
+@Composable
+private fun ChatMessageBubble(message: TelegramChatMessage, onPlay: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            shape = RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomStart = if (message.outgoing) 17.dp else 5.dp, bottomEnd = if (message.outgoing) 5.dp else 17.dp),
+            colors = CardDefaults.cardColors(containerColor = if (message.outgoing) Color(0xFFDDF3FF) else Color.White)
+        ) {
+            Column(Modifier.padding(10.dp)) {
+                if (message.mediaKind == "video" || message.mediaKind == "photo") {
+                    if (!message.localPath.isNullOrBlank()) {
+                        if (message.mediaKind == "video") {
+                            AndroidView(
+                                factory = { ctx -> VideoView(ctx).apply {
+                                    setVideoPath(message.localPath)
+                                    setOnPreparedListener { player -> player.isLooping = false; start() }
+                                } },
+                                modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)),
+                                update = { view -> if (view.tag != message.localPath) { view.tag = message.localPath; view.setVideoPath(message.localPath); view.start() } }
+                            )
+                        } else {
+                            AsyncImage(model = File(message.localPath), contentDescription = "Telegram photo", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
+                        }
+                    } else {
+                        Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE5EFF7)), contentAlignment = Alignment.Center) {
+                            if (!message.thumbnailPath.isNullOrBlank()) AsyncImage(model = File(message.thumbnailPath), contentDescription = null, modifier = Modifier.fillMaxSize())
+                            FilledTonalButton(onClick = onPlay, enabled = message.canSave) {
+                                Icon(Icons.Default.Movie, null)
+                                Text(if (message.canSave) "  Play" else "  Restricted")
+                            }
+                        }
+                        if (message.mediaKind == "video") {
+                            Text(message.mediaName.ifBlank { "Video" }, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
+                            Text(readableSize(message.mediaSize), color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                if (message.text.isNotBlank()) Text(message.text, color = TextPrimary, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = if (message.mediaKind.isNotBlank()) 7.dp else 0.dp))
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.date * 1000L)), color = Muted, fontSize = 9.sp, modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
+            }
+        }
+    }
 }
 
 @Composable
