@@ -25,7 +25,8 @@ data class TelegramChat(
     val id: Long,
     val title: String,
     val lastMessage: String = "",
-    val unreadCount: Int = 0
+    val unreadCount: Int = 0,
+    val protectedContent: Boolean = false
 )
 
 data class TelegramVideo(
@@ -41,7 +42,8 @@ data class TelegramVideo(
     val thumbnailPath: String? = null,
     val localPath: String? = null,
     val progress: Int = 0,
-    val downloaded: Boolean = false
+    val downloaded: Boolean = false,
+    val protectedContent: Boolean = false
 )
 
 class TelegramController(
@@ -157,7 +159,7 @@ class TelegramController(
             is TdApi.MessageDocument -> content.document.fileName
             else -> ""
         }
-        chatMap[chat.id] = TelegramChat(chat.id, chat.title, last, chat.unreadCount)
+        chatMap[chat.id] = TelegramChat(chat.id, chat.title, last, chat.unreadCount, chat.hasProtectedContent)
         publishChats()
     }
 
@@ -189,8 +191,10 @@ class TelegramController(
     fun loadChats() = scope.launch {
         runCatching {
             client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
-            val result = client.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
-            result.chatIds.forEach { id ->
+            client.send(TdApi.LoadChats(TdApi.ChatListArchive(), 100))
+            val main = client.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
+            val archive = client.send(TdApi.GetChats(TdApi.ChatListArchive(), 100))
+            (main.chatIds + archive.chatIds).distinct().forEach { id ->
                 val chat = client.send(TdApi.GetChat(id))
                 upsertChat(chat)
             }
@@ -201,8 +205,10 @@ class TelegramController(
     fun loadMoreChats() = scope.launch {
         runCatching {
             client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
-            val result = client.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
-            result.chatIds.forEach { id ->
+            client.send(TdApi.LoadChats(TdApi.ChatListArchive(), 100))
+            val main = client.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
+            val archive = client.send(TdApi.GetChats(TdApi.ChatListArchive(), 100))
+            (main.chatIds + archive.chatIds).distinct().forEach { id ->
                 if (!chatMap.containsKey(id)) upsertChat(client.send(TdApi.GetChat(id)))
             }
             _status.value = "Loaded ${chatMap.size} chats"
@@ -219,7 +225,7 @@ class TelegramController(
     fun loadOlderVideos() = scope.launch {
         val chat = activeChat ?: return@launch
         runCatching {
-            val history = client.send(TdApi.GetChatHistory(chat.id, oldestMessageId, 0, 100))
+            val history = client.send(TdApi.GetChatHistory(chat.id, oldestMessageId, 0, 100, false))
             val found = history.messages.mapNotNull { message ->
                 val item = videoFromMessage(chat, message) ?: return@mapNotNull null
                 item
@@ -248,7 +254,8 @@ class TelegramController(
                 return TelegramVideo(
                     "${chat.id}:${message.id}", chat.id, message.id,
                     content.document.document.id, content.document.fileName.ifBlank { "Telegram video" },
-                    chat.title, message.date, content.document.document.size.toLong()
+                    chat.title, message.date, content.document.document.size.toLong(),
+                    protectedContent = chat.protectedContent
                 )
             }
             else -> return null
@@ -257,7 +264,8 @@ class TelegramController(
         return TelegramVideo(
             "${chat.id}:${message.id}", chat.id, message.id, video.video.id,
             video.fileName.ifBlank { "Telegram video" }, chat.title, message.date,
-            video.video.size.toLong(), thumbnailFileId = thumb
+            video.video.size.toLong(), thumbnailFileId = thumb,
+            protectedContent = chat.protectedContent
         )
     }
 
@@ -268,7 +276,8 @@ class TelegramController(
 
     fun download(video: TelegramVideo) = scope.launch {
         runCatching {
-            client.send(TdApi.DownloadFile(video.fileId, 32, 0, 0, false))
+            check(!video.protectedContent) { "This chat has restricted saving. Telegram does not allow downloading this content." }
+            client.send(TdApi.AddFileToDownloads(video.fileId, video.chatId, video.messageId, 32))
             upsertDownload(video.copy(progress = 0))
             _status.value = "Downloading ${video.title}"
         }.onFailure { _error.value = it.message ?: "Download could not start" }
