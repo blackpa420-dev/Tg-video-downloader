@@ -179,10 +179,16 @@ fun TGDownloaderApp() {
                         }
                         Spacer(Modifier.height(14.dp))
                         SearchField(search, { search = it; controller?.searchVideos(it) }, "Search videos in this chat")
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
+                        val filteredVideos = videos.filter { search.isBlank() || it.title.contains(search, true) }
+                        FilledTonalButton(
+                            onClick = { controller?.downloadBatch(filteredVideos) },
+                            enabled = filteredVideos.any { !it.downloaded && !it.protectedContent },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Download all shown videos") }
+                        Spacer(Modifier.height(10.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                            val filtered = videos.filter { search.isBlank() || it.title.contains(search, true) }
-                            items(filtered, key = { it.key }) { video ->
+                            items(filteredVideos, key = { it.key }) { video ->
                                 VideoCard(video, onDownload = { controller?.download(video) }, onSave = {
                                     scope.launch {
                                         val uri = controller?.saveToGallery(video)
