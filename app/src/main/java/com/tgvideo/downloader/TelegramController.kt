@@ -143,7 +143,7 @@ class TelegramController(
                 _error.value = ""
                 runCatching {
                     val me = client.send(TdApi.GetMe())
-                    _profileName.value = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { me.usernameOrPhone() }
+                    _profileName.value = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { me.phoneNumber.takeIf { it.isNotBlank() } ?: "Telegram account" }
                     me.profilePhoto?.small?.id?.let { id ->
                         client.send(TdApi.DownloadFile(id, 16, 0, 0, false))
                     }
@@ -488,9 +488,6 @@ class TelegramController(
             it.title.contains(q, true) || it.chatTitle.contains(q, true)
         }
     }
-
-    private fun TdApi.User.usernameOrPhone(): String =
-        username.takeIf { it.isNotBlank() } ?: phoneNumber.takeIf { it.isNotBlank() } ?: "Telegram account"
 
     companion object {
         const val TELEGRAM_API_ID = 34421344
