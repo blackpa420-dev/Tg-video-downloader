@@ -34,6 +34,21 @@ data class TelegramChat(
     val lastMessageDate: Int = 0
 )
 
+data class TelegramChatMessage(
+    val key: String,
+    val messageId: Long,
+    val date: Int,
+    val outgoing: Boolean,
+    val text: String,
+    val mediaKind: String = "",
+    val mediaFileId: Int? = null,
+    val thumbnailPath: String? = null,
+    val localPath: String? = null,
+    val mediaName: String = "",
+    val mediaSize: Long = 0,
+    val canSave: Boolean = true
+)
+
 data class TelegramVideo(
     val key: String,
     val chatId: Long,
@@ -70,6 +85,10 @@ class TelegramController(
     val error: StateFlow<String> = _error.asStateFlow()
     private val _chats = MutableStateFlow<List<TelegramChat>>(emptyList())
     val chats: StateFlow<List<TelegramChat>> = _chats.asStateFlow()
+    private val _chatMessages = MutableStateFlow<List<TelegramChatMessage>>(emptyList())
+    val chatMessages: StateFlow<List<TelegramChatMessage>> = _chatMessages.asStateFlow()
+    private var oldestChatMessageId = 0L
+    private val playbackFileMessages = mutableMapOf<Int, String>()
     private val _videos = MutableStateFlow<List<TelegramVideo>>(emptyList())
     val videos: StateFlow<List<TelegramVideo>> = _videos.asStateFlow()
     private val _downloads = MutableStateFlow<List<TelegramVideo>>(emptyList())
@@ -285,7 +304,79 @@ class TelegramController(
         activeChat = chat
         oldestMessageId = 0
         _videos.value = emptyList()
+        _chatMessages.value = emptyList()
+        oldestChatMessageId = 0L
+        loadChatMessages()
         loadOlderVideos()
+    }
+
+    fun loadChatMessages() = scope.launch { loadChatMessagePage() }
+
+    fun loadOlderChatMessages() = scope.launch { loadChatMessagePage() }
+
+    private suspend fun loadChatMessagePage() {
+        val chat = activeChat ?: return
+        runCatching {
+            val history = client.send(TdApi.GetChatHistory(chat.id, oldestChatMessageId, 0, 50, false))
+            val page = history.messages.asList()
+            if (page.isNotEmpty()) oldestChatMessageId = page.minOf { it.id }
+            val mapped = page.map { message ->
+                var body = ""
+                var kind = ""
+                var fileId: Int? = null
+                var thumbPath: String? = null
+                var localPath: String? = null
+                var name = ""
+                var size = 0L
+                when (val content = message.content) {
+                    is TdApi.MessageText -> body = content.text.text
+                    is TdApi.MessageVideo -> {
+                        body = content.caption.text
+                        kind = "video"; fileId = content.video.video.id
+                        name = content.video.fileName.ifBlank { "Video" }
+                        size = content.video.video.size.toLong()
+                        thumbPath = content.video.thumbnail?.file?.local?.path?.takeIf { it.isNotBlank() }
+                        localPath = content.video.video.local.path.takeIf { content.video.video.local.isDownloadingCompleted }
+                    }
+                    is TdApi.MessageDocument -> {
+                        body = content.caption.text
+                        kind = if (content.document.mimeType.startsWith("video/")) "video" else "file"
+                        fileId = content.document.document.id
+                        name = content.document.fileName.ifBlank { "File" }
+                        size = content.document.document.size.toLong()
+                        localPath = content.document.document.local.path.takeIf { content.document.document.local.isDownloadingCompleted }
+                    }
+                    is TdApi.MessagePhoto -> {
+                        body = content.caption.text
+                        kind = "photo"
+                        val photo = content.photo.sizes.lastOrNull()?.photo
+                        fileId = photo?.id
+                        size = photo?.size?.toLong() ?: 0L
+                        localPath = photo?.local?.path?.takeIf { photo.local.isDownloadingCompleted }
+                    }
+                    else -> Unit
+                }
+                TelegramChatMessage(
+                    key = "${chat.id}:${message.id}", messageId = message.id, date = message.date,
+                    outgoing = message.isOutgoing, text = body, mediaKind = kind, mediaFileId = fileId,
+                    thumbnailPath = thumbPath, localPath = localPath, mediaName = name,
+                    mediaSize = size, canSave = message.canBeSaved
+                )
+            }.filter { it.text.isNotBlank() || it.mediaKind.isNotBlank() }
+            _chatMessages.value = (mapped + _chatMessages.value).distinctBy { it.key }.sortedBy { it.date }
+            _status.value = "Loaded ${_chatMessages.value.size} messages"
+        }.onFailure { _error.value = it.message ?: "Could not load chat messages" }
+    }
+
+    fun playChatMedia(message: TelegramChatMessage) = scope.launch {
+        val id = message.mediaFileId ?: return@launch
+        if (!message.canSave) {
+            _error.value = "Telegram does not allow saving this message."
+            return@launch
+        }
+        playbackFileMessages[id] = message.key
+        runCatching { client.send(TdApi.DownloadFile(id, 32, 0, 0, true)) }
+            .onFailure { _error.value = it.message ?: "Could not load media for playback" }
     }
 
     fun loadOlderVideos() = scope.launch {
@@ -408,6 +499,7 @@ class TelegramController(
 
     private fun updateFile(file: TdApi.File) {
         if (file.local.isDownloadingCompleted) {
+            _chatMessages.value = _chatMessages.value.map { msg -> if (msg.mediaFileId == file.id) msg.copy(localPath = file.local.path) else msg }
             if (profileAvatarFileId == file.id) _profileAvatarPath.value = file.local.path
             chatMap.entries.forEach { entry ->
                 if (entry.value.avatarFileId == file.id) {
