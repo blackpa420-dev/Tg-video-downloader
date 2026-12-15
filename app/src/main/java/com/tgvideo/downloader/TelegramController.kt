@@ -21,7 +21,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.OutputStream
 
-enum class AuthStep { CONFIG, PHONE, CODE, PASSWORD, READY, OTHER }
+enum class AuthStep { CONFIG, PHONE, CODE, PASSWORD, EMAIL, EMAIL_CODE, READY, OTHER }
 
 data class TelegramChat(
     val id: Long,
@@ -137,12 +137,12 @@ class TelegramController(
                 _status.value = "Confirm the login from your Telegram app"
             }
             is TdApi.AuthorizationStateWaitEmailAddress -> {
-                _step.value = AuthStep.OTHER
-                _status.value = "Telegram requires email verification. This login step is not yet supported in this build."
+                _step.value = AuthStep.EMAIL
+                _status.value = "Enter the email address requested by Telegram"
             }
             is TdApi.AuthorizationStateWaitEmailCode -> {
-                _step.value = AuthStep.OTHER
-                _status.value = "Telegram email code verification is not yet supported in this build."
+                _step.value = AuthStep.EMAIL_CODE
+                _status.value = "Enter the code sent to your email"
             }
             is TdApi.AuthorizationStateWaitRegistration -> {
                 _step.value = AuthStep.OTHER
@@ -190,6 +190,20 @@ class TelegramController(
             client.send(TdApi.CheckAuthenticationPassword(password))
             _error.value = ""
         }.onFailure { _error.value = it.message ?: "Incorrect password" }
+    }
+
+    fun submitEmail(email: String) = scope.launch {
+        runCatching {
+            client.send(TdApi.SetAuthenticationEmailAddress(email.trim()))
+            _error.value = ""
+        }.onFailure { _error.value = it.message ?: "Could not submit email address" }
+    }
+
+    fun submitEmailCode(code: String) = scope.launch {
+        runCatching {
+            client.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim())))
+            _error.value = ""
+        }.onFailure { _error.value = it.message ?: "Incorrect email code" }
     }
 
     fun loadChats() = scope.launch {
