@@ -397,18 +397,17 @@ private fun AuthScreen(
                         val numberFocus = remember { FocusRequester() }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box {
-                                Surface(
-                                    modifier = Modifier.width(112.dp).height(56.dp).clickable { countryMenuOpen = true },
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)
-                                ) {
-                                    Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(flagForCountry(countries.firstOrNull { it.second == phoneCode }?.first ?: "Bangladesh"), fontSize = 19.sp)
-                                        Text(phoneCode, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(start = 5.dp).weight(1f))
-                                        Icon(Icons.Default.ExpandMore, null, tint = Muted)
-                                    }
-                                }
+                                OutlinedTextField(
+                                    value = phoneCode,
+                                    onValueChange = { raw -> onPhoneCodeChange(raw.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it else "+$it" }) },
+                                    modifier = Modifier.width(116.dp).focusRequester(countryCodeFocus),
+                                    leadingIcon = { Text(flagForCountry(countries.firstOrNull { it.second == phoneCode }?.first ?: "Bangladesh"), fontSize = 18.sp) },
+                                    trailingIcon = { Icon(Icons.Default.ExpandMore, null, tint = Muted, modifier = Modifier.clickable { countryMenuOpen = true }) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { numberFocus.requestFocus() }),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
                                 DropdownMenu(expanded = countryMenuOpen, onDismissRequest = { countryMenuOpen = false }) {
                                     countries.forEach { item ->
                                         DropdownMenuItem(
@@ -427,19 +426,10 @@ private fun AuthScreen(
                                     } else false
                                 },
                                 label = { Text("Phone number") }, placeholder = { Text("1XXXXXXXXX") },
-                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 shape = RoundedCornerShape(14.dp)
                             )
                         }
-                        Spacer(Modifier.height(7.dp))
-                        OutlinedTextField(
-                            value = phoneCode,
-                            onValueChange = { raw -> onPhoneCodeChange(raw.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it else "+$it" }) },
-                            modifier = Modifier.width(112.dp).focusRequester(countryCodeFocus),
-                            label = { Text("Country code") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { numberFocus.requestFocus() })
-                        )
                         Spacer(Modifier.height(17.dp))
                         Button(onClick = onPhoneSubmit, enabled = !busy && phone.filter { it.isDigit() }.length >= 6 && phoneCode.startsWith("+"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Icon(Icons.Default.Send, null); Text(if (busy) "  Please wait…" else "  Send login code", fontSize = 15.sp) }
                     }
