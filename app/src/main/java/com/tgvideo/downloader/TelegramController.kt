@@ -291,16 +291,10 @@ class TelegramController(
     fun loadOlderVideos() = scope.launch {
         val chat = activeChat ?: return@launch
         runCatching {
-            val videoResults = client.send(
-                TdApi.SearchChatMessages(chat.id, null, "", null, oldestMessageId, 0, 100, TdApi.SearchMessagesFilterVideo())
-            )
-            val documentResults = client.send(
-                TdApi.SearchChatMessages(chat.id, null, "", null, oldestMessageId, 0, 100, TdApi.SearchMessagesFilterDocument())
-            )
-            val found = (videoResults.messages.asList() + documentResults.messages.asList())
-                .distinctBy { it.id }
-                .mapNotNull { videoFromMessage(chat, it) }
-            val ids = found.map { it.messageId }
+            val history = client.send(TdApi.GetChatHistory(chat.id, oldestMessageId, 0, 100, false))
+            val page = history.messages.asList()
+            val found = page.mapNotNull { videoFromMessage(chat, it) }
+            val ids = page.map { it.id }
             if (ids.isNotEmpty()) oldestMessageId = ids.minOrNull() ?: oldestMessageId
             val merged = (_videos.value + found).distinctBy { it.key }
             _videos.value = merged.sortedByDescending { it.date }
