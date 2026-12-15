@@ -196,7 +196,7 @@ fun TGDownloaderApp() {
                         Spacer(Modifier.height(10.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                             items(filteredVideos, key = { it.key }) { video ->
-                                VideoCard(video, onDownload = { controller?.download(video) }, onSave = {
+                                VideoCard(video, onDownload = { controller?.download(video) }, onPause = { controller?.togglePause(video) }, onSave = {
                                     scope.launch {
                                         val uri = controller?.saveToGallery(video)
                                         Toast.makeText(context, if (uri != null) "Saved to gallery" else "Download the video first", Toast.LENGTH_SHORT).show()
@@ -403,7 +403,7 @@ private fun ChatCard(chat: TelegramChat, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onSave: () -> Unit) {
+private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onPause: () -> Unit, onSave: () -> Unit) {
     Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -420,17 +420,23 @@ private fun VideoCard(video: TelegramVideo, onDownload: () -> Unit, onSave: () -
                 Text(video.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2)
                 Text(video.chatTitle, color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                 Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(video.date * 1000L)) + "  ·  " + readableSize(video.size), color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 3.dp))
-                if (video.progress in 1..99) {
-                    Text("Downloading ${video.progress}%", color = Cyan, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                if (video.queued && !video.downloaded) {
+                    Text(if (video.paused) "Paused" else "Downloading ${video.progress}%", color = Cyan, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    FilledTonalButton(onClick = onDownload, enabled = !video.downloaded && !video.protectedContent, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
+                    FilledTonalButton(onClick = onDownload, enabled = !video.downloaded && !video.queued && !video.protectedContent, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
                         Icon(Icons.Default.Download, null, modifier = Modifier.size(14.dp))
                         Text(when {
                             video.protectedContent -> "Protected"
                             video.downloaded -> "Ready"
+                            video.queued -> "Queued"
                             else -> "Download"
                         }, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    if (video.queued && !video.downloaded) {
+                        FilledTonalButton(onClick = onPause, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
+                            Text(if (video.paused) "Resume" else "Pause", fontSize = 10.sp)
+                        }
                     }
                     if (video.downloaded) {
                         FilledTonalButton(onClick = onSave, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
