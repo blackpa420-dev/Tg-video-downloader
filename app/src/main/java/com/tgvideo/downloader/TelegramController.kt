@@ -40,6 +40,7 @@ data class TelegramVideo(
     val chatTitle: String,
     val date: Int,
     val size: Long,
+    val mimeType: String = "video/mp4",
     val thumbnailFileId: Int? = null,
     val thumbnailPath: String? = null,
     val localPath: String? = null,
@@ -258,6 +259,7 @@ class TelegramController(
                     "${chat.id}:${message.id}", chat.id, message.id,
                     content.document.document.id, content.document.fileName.ifBlank { "Telegram video" },
                     chat.title, message.date, content.document.document.size.toLong(),
+                    mimeType = content.document.mimeType,
                     thumbnailFileId = content.document.thumbnail?.file?.id,
                     protectedContent = chat.protectedContent
                 )
@@ -268,7 +270,7 @@ class TelegramController(
         return TelegramVideo(
             "${chat.id}:${message.id}", chat.id, message.id, video.video.id,
             video.fileName.ifBlank { "Telegram video" }, chat.title, message.date,
-            video.video.size.toLong(), thumbnailFileId = thumb,
+            video.video.size.toLong(), mimeType = video.mimeType, thumbnailFileId = thumb,
             protectedContent = chat.protectedContent
         )
     }
@@ -285,13 +287,21 @@ class TelegramController(
         searchJob = scope.launch {
             delay(450)
             runCatching {
-                val result = client.send(
+                val videoResults = client.send(
                     TdApi.SearchChatMessages(
                         chat.id, null, currentQuery, null, 0, 0, 100,
                         TdApi.SearchMessagesFilterVideo()
                     )
                 )
-                _videos.value = result.messages.mapNotNull { videoFromMessage(chat, it) }
+                val documentResults = client.send(
+                    TdApi.SearchChatMessages(
+                        chat.id, null, currentQuery, null, 0, 0, 100,
+                        TdApi.SearchMessagesFilterDocument()
+                    )
+                )
+                _videos.value = (videoResults.messages.asList() + documentResults.messages.asList())
+                    .distinctBy { it.id }
+                    .mapNotNull { videoFromMessage(chat, it) }
                 _videos.value.forEach { item ->
                     item.thumbnailFileId?.let { id ->
                         launch { runCatching { client.send(TdApi.DownloadFile(id, 16, 0, 0, false)) } }
@@ -355,8 +365,8 @@ class TelegramController(
         if (!source.exists()) return@withContext null
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, safeName(video.title))
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.DISPLAY_NAME, safeName(video.title, video.mimeType))
+            put(MediaStore.Video.Media.MIME_TYPE, video.mimeType.ifBlank { "video/mp4" })
             if (Build.VERSION.SDK_INT >= 29) {
                 put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/TG Video Downloader")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -377,9 +387,17 @@ class TelegramController(
         }
     }
 
-    private fun safeName(name: String): String {
+    private fun safeName(name: String, mimeType: String): String {
         val clean = name.replace(Regex("[^a-zA-Z0-9._ -]"), "_").trim()
-        return if (clean.endsWith(".mp4", true)) clean else "${clean.ifBlank { "telegram_video" }}.mp4"
+        if (clean.contains('.') && clean.substringAfterLast('.').length in 2..5) return clean
+        val extension = when (mimeType.lowercase()) {
+            "video/webm" -> ".webm"
+            "video/quicktime" -> ".mov"
+            "video/x-matroska" -> ".mkv"
+            "video/3gpp" -> ".3gp"
+            else -> ".mp4"
+        }
+        return (clean.ifBlank { "telegram_video" }) + extension
     }
 
     fun visibleVideos(): List<TelegramVideo> {
