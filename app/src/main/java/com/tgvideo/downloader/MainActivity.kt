@@ -260,7 +260,7 @@ private fun ApiSetupScreen(apiHash: String, onHashChange: (String) -> Unit, onCo
     ) {
         Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(62.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Telegram, null, tint = Cyan, modifier = Modifier.size(34.dp))
+                Icon(Icons.Default.CloudDownload, null, tint = Cyan, modifier = Modifier.size(34.dp))
             }
         }
         Spacer(Modifier.height(22.dp))
