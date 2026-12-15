@@ -279,9 +279,9 @@ fun TGDownloaderApp() {
                         }
                     }
                     if (error.isNotBlank()) {
-                        Text(error, color = Color(0xFFFF8B8B), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text(error, color = Color(0xFFC33D48), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     }
-                    Text("Protected Telegram content cannot be downloaded.", color = Color(0xFF70869D), fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text("Protected Telegram content cannot be downloaded.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -290,34 +290,25 @@ fun TGDownloaderApp() {
 
 @Composable
 private fun ApiSetupScreen(apiHash: String, onHashChange: (String) -> Unit, onConnect: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(62.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.CloudDownload, null, tint = Cyan, modifier = Modifier.size(34.dp))
+    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
+            Column(Modifier.padding(24.dp)) {
+                Surface(color = Color(0xFFE5F4FC), shape = RoundedCornerShape(19.dp), modifier = Modifier.size(62.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.CloudDownload, null, tint = TelegramBlue, modifier = Modifier.size(34.dp)) }
+                }
+                Spacer(Modifier.height(22.dp))
+                Text("Connect Telegram", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Add your Telegram API hash once to securely connect your account.", color = Muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
+                OutlinedTextField(value = apiHash, onValueChange = onHashChange, modifier = Modifier.fillMaxWidth(), label = { Text("Telegram API Hash") }, placeholder = { Text("Paste API hash from my.telegram.org") }, singleLine = true, shape = RoundedCornerShape(15.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onConnect, enabled = apiHash.trim().isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Default.Lock, null, modifier = Modifier.size(17.dp))
+                    Text("  Connect securely", modifier = Modifier.padding(vertical = 5.dp))
+                }
+                Text("Your API hash is encrypted with Android Keystore on this device. It is not sent to our server.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 14.dp))
+                Text("Get your API ID/hash from my.telegram.org. API ID is already configured.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 7.dp))
             }
         }
-        Spacer(Modifier.height(22.dp))
-        Text("Connect Telegram", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Enter your Telegram API hash to start a private TDLib session.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
-        OutlinedTextField(
-            value = apiHash,
-            onValueChange = onHashChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Telegram API Hash") },
-            placeholder = { Text("Paste API hash from my.telegram.org") },
-            singleLine = true,
-            shape = RoundedCornerShape(15.dp)
-        )
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = onConnect, enabled = apiHash.trim().isNotEmpty(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-            Icon(Icons.Default.Lock, null, modifier = Modifier.size(17.dp))
-            Text("  Connect securely", modifier = Modifier.padding(vertical = 5.dp))
-        }
-        Text("Your API hash is encrypted with Android Keystore on this device. It is not sent to our server.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
-        Text("Get your API ID/hash from my.telegram.org. API ID is already configured in this app.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
     }
 }
 
