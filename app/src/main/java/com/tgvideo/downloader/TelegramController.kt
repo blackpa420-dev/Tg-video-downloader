@@ -30,7 +30,8 @@ data class TelegramChat(
     val unreadCount: Int = 0,
     val protectedContent: Boolean = false,
     val avatarFileId: Int? = null,
-    val avatarPath: String? = null
+    val avatarPath: String? = null,
+    val lastMessageDate: Int = 0
 )
 
 data class TelegramVideo(
@@ -76,6 +77,7 @@ class TelegramController(
     private val _profileAvatarPath = MutableStateFlow<String?>(null)
     val profileAvatarPath: StateFlow<String?> = _profileAvatarPath.asStateFlow()
     private val gallerySavedKeys = mutableSetOf<String>()
+    private var profileAvatarFileId: Int? = null
     private val chatMap = LinkedHashMap<Long, TelegramChat>()
     private var activeChat: TelegramChat? = null
     private var oldestMessageId = 0L
@@ -145,6 +147,7 @@ class TelegramController(
                     val me = client.send(TdApi.GetMe())
                     _profileName.value = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { me.phoneNumber.takeIf { it.isNotBlank() } ?: "Telegram account" }
                     me.profilePhoto?.small?.id?.let { id ->
+                        profileAvatarFileId = id
                         client.send(TdApi.DownloadFile(id, 16, 0, 0, false))
                     }
                 }
@@ -186,7 +189,8 @@ class TelegramController(
         chatMap[chat.id] = TelegramChat(
             chat.id, chat.title, last, chat.unreadCount, chat.hasProtectedContent,
             avatarFileId = avatarId,
-            avatarPath = old?.avatarPath
+            avatarPath = old?.avatarPath,
+            lastMessageDate = chat.lastMessage?.date ?: 0
         )
         if (avatarId != null && old?.avatarFileId != avatarId) {
             scope.launch { runCatching { client.send(TdApi.DownloadFile(avatarId, 16, 0, 0, false)) } }
@@ -195,7 +199,7 @@ class TelegramController(
     }
 
     private fun publishChats() {
-        _chats.value = chatMap.values.sortedByDescending { it.unreadCount }
+        _chats.value = chatMap.values.sortedWith(compareByDescending<TelegramChat> { it.unreadCount > 0 }.thenByDescending { it.lastMessageDate })
     }
 
     fun submitPhone(phone: String) = scope.launch {
@@ -393,6 +397,7 @@ class TelegramController(
 
     private fun updateFile(file: TdApi.File) {
         if (file.local.isDownloadingCompleted) {
+            if (profileAvatarFileId == file.id) _profileAvatarPath.value = file.local.path
             chatMap.entries.forEach { entry ->
                 if (entry.value.avatarFileId == file.id) {
                     entry.setValue(entry.value.copy(avatarPath = file.local.path))
