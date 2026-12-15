@@ -1,0 +1,341 @@
+package com.tgvideo.downloader
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import io.github.tdlibandroid.ktx.TdClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.io.FileInputStream
+import java.io.OutputStream
+
+enum class AuthStep { CONFIG, PHONE, CODE, PASSWORD, READY, OTHER }
+
+data class TelegramChat(
+    val id: Long,
+    val title: String,
+    val lastMessage: String = "",
+    val unreadCount: Int = 0
+)
+
+data class TelegramVideo(
+    val key: String,
+    val chatId: Long,
+    val messageId: Long,
+    val fileId: Int,
+    val title: String,
+    val chatTitle: String,
+    val date: Int,
+    val size: Long,
+    val thumbnailFileId: Int? = null,
+    val thumbnailPath: String? = null,
+    val localPath: String? = null,
+    val progress: Int = 0,
+    val downloaded: Boolean = false
+)
+
+class TelegramController(
+    private val context: Context,
+    apiHash: String
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _step = MutableStateFlow(AuthStep.PHONE)
+    val step: StateFlow<AuthStep> = _step.asStateFlow()
+    private val _status = MutableStateFlow("Connecting to Telegram…")
+    val status: StateFlow<String> = _status.asStateFlow()
+    private val _error = MutableStateFlow("")
+    val error: StateFlow<String> = _error.asStateFlow()
+    private val _chats = MutableStateFlow<List<TelegramChat>>(emptyList())
+    val chats: StateFlow<List<TelegramChat>> = _chats.asStateFlow()
+    private val _videos = MutableStateFlow<List<TelegramVideo>>(emptyList())
+    val videos: StateFlow<List<TelegramVideo>> = _videos.asStateFlow()
+    private val _downloads = MutableStateFlow<List<TelegramVideo>>(emptyList())
+    val downloads: StateFlow<List<TelegramVideo>> = _downloads.asStateFlow()
+    private val chatMap = LinkedHashMap<Long, TelegramChat>()
+    private var activeChat: TelegramChat? = null
+    private var oldestMessageId = 0L
+    private var currentQuery = ""
+
+    private val client: TdClient
+
+    init {
+        System.loadLibrary("tdjni")
+        client = TdClient(
+            filesDir = File(context.filesDir, "telegram-data").absolutePath,
+            verbosityLevel = 1,
+            apiId = TELEGRAM_API_ID,
+            apiHash = apiHash
+        )
+        scope.launch {
+            client.updates.collect { update -> handleUpdate(update) }
+        }
+        scope.launch {
+            client.errors.collect { _error.value = it.message ?: "Telegram internal error" }
+        }
+        client.init()
+    }
+
+    private suspend fun handleUpdate(update: TdApi.Update) {
+        when (update) {
+            is TdApi.UpdateAuthorizationState -> handleAuth(update.authorizationState)
+            is TdApi.UpdateNewChat -> upsertChat(update.chat)
+            is TdApi.UpdateChatTitle -> {
+                val old = chatMap[update.chatId]
+                if (old != null) {
+                    chatMap[update.chatId] = old.copy(title = update.title)
+                    publishChats()
+                }
+            }
+            is TdApi.UpdateFile -> updateFile(update.file)
+            is TdApi.UpdateNewMessage -> {
+                val chat = chatMap[update.message.chatId]
+                if (chat != null && update.message.chatId == activeChat?.id) {
+                    // New messages are loaded on demand from the chat history.
+                }
+            }
+        }
+    }
+
+    private suspend fun handleAuth(state: TdApi.AuthorizationState) {
+        when (state) {
+            is TdApi.AuthorizationStateWaitPhoneNumber -> {
+                _step.value = AuthStep.PHONE
+                _status.value = "Enter your Telegram phone number"
+            }
+            is TdApi.AuthorizationStateWaitCode -> {
+                _step.value = AuthStep.CODE
+                _status.value = "Enter the login code sent by Telegram"
+            }
+            is TdApi.AuthorizationStateWaitPassword -> {
+                _step.value = AuthStep.PASSWORD
+                _status.value = "Two-step verification password required"
+            }
+            is TdApi.AuthorizationStateReady -> {
+                _step.value = AuthStep.READY
+                _status.value = "Telegram connected"
+                _error.value = ""
+                loadChats()
+            }
+            is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> {
+                _step.value = AuthStep.OTHER
+                _status.value = "Confirm the login from your Telegram app"
+            }
+            is TdApi.AuthorizationStateWaitEmailAddress -> {
+                _step.value = AuthStep.OTHER
+                _status.value = "Telegram requires email verification. This login step is not yet supported in this build."
+            }
+            is TdApi.AuthorizationStateWaitEmailCode -> {
+                _step.value = AuthStep.OTHER
+                _status.value = "Telegram email code verification is not yet supported in this build."
+            }
+            is TdApi.AuthorizationStateWaitRegistration -> {
+                _step.value = AuthStep.OTHER
+                _status.value = "This phone number is not registered. Create the account in the official Telegram app first."
+            }
+            is TdApi.AuthorizationStateLoggingOut -> _status.value = "Signing out…"
+            is TdApi.AuthorizationStateClosing -> _status.value = "Closing Telegram session…"
+            is TdApi.AuthorizationStateClosed -> _status.value = "Telegram session closed"
+            else -> _status.value = "Preparing secure Telegram session…"
+        }
+    }
+
+    private fun upsertChat(chat: TdApi.Chat) {
+        val last = when (val content = chat.lastMessage?.content) {
+            is TdApi.MessageText -> content.text.text
+            is TdApi.MessageVideo -> "Video"
+            is TdApi.MessagePhoto -> "Photo"
+            is TdApi.MessageDocument -> content.document.fileName
+            else -> ""
+        }
+        chatMap[chat.id] = TelegramChat(chat.id, chat.title, last, chat.unreadCount)
+        publishChats()
+    }
+
+    private fun publishChats() {
+        _chats.value = chatMap.values.sortedByDescending { it.unreadCount }
+    }
+
+    fun submitPhone(phone: String) = scope.launch {
+        runCatching {
+            client.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
+            _error.value = ""
+        }.onFailure { _error.value = it.message ?: "Could not submit phone number" }
+    }
+
+    fun submitCode(code: String) = scope.launch {
+        runCatching {
+            client.send(TdApi.CheckAuthenticationCode(code.trim()))
+            _error.value = ""
+        }.onFailure { _error.value = it.message ?: "Invalid login code" }
+    }
+
+    fun submitPassword(password: String) = scope.launch {
+        runCatching {
+            client.send(TdApi.CheckAuthenticationPassword(password))
+            _error.value = ""
+        }.onFailure { _error.value = it.message ?: "Incorrect password" }
+    }
+
+    fun loadChats() = scope.launch {
+        runCatching {
+            client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
+            val result = client.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
+            result.chatIds.forEach { id ->
+                val chat = client.send(TdApi.GetChat(id))
+                upsertChat(chat)
+            }
+            _status.value = "Loaded ${chatMap.size} Telegram chats"
+        }.onFailure { _error.value = it.message ?: "Could not load chats" }
+    }
+
+    fun loadMoreChats() = scope.launch {
+        runCatching {
+            client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
+            val result = client.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
+            result.chatIds.forEach { id ->
+                if (!chatMap.containsKey(id)) upsertChat(client.send(TdApi.GetChat(id)))
+            }
+            _status.value = "Loaded ${chatMap.size} chats"
+        }.onFailure { _error.value = it.message ?: "Could not load more chats" }
+    }
+
+    fun openChat(chat: TelegramChat) {
+        activeChat = chat
+        oldestMessageId = 0
+        _videos.value = emptyList()
+        loadOlderVideos()
+    }
+
+    fun loadOlderVideos() = scope.launch {
+        val chat = activeChat ?: return@launch
+        runCatching {
+            val history = client.send(TdApi.GetChatHistory(chat.id, oldestMessageId, 0, 100))
+            val found = history.messages.mapNotNull { message ->
+                val item = videoFromMessage(chat, message) ?: return@mapNotNull null
+                item
+            }
+            if (history.messages.isNotEmpty()) {
+                oldestMessageId = history.messages.minOf { it.id }.toLong()
+            }
+            val merged = (_videos.value + found).distinctBy { it.key }
+            _videos.value = merged.sortedByDescending { it.date }
+            found.forEach { item ->
+                item.thumbnailFileId?.let { id ->
+                    scope.launch {
+                        runCatching { client.send(TdApi.DownloadFile(id, 16, 0, 0, false)) }
+                    }
+                }
+            }
+            _status.value = "Found ${_videos.value.size} videos in ${chat.title}"
+        }.onFailure { _error.value = it.message ?: "Could not read chat history" }
+    }
+
+    private fun videoFromMessage(chat: TelegramChat, message: TdApi.Message): TelegramVideo? {
+        val video = when (val content = message.content) {
+            is TdApi.MessageVideo -> content.video
+            is TdApi.MessageDocument -> {
+                if (!content.document.mimeType.startsWith("video/")) return null
+                return TelegramVideo(
+                    "${chat.id}:${message.id}", chat.id, message.id,
+                    content.document.document.id, content.document.fileName.ifBlank { "Telegram video" },
+                    chat.title, message.date, content.document.document.size.toLong()
+                )
+            }
+            else -> return null
+        }
+        val thumb = video.thumbnail?.file?.id
+        return TelegramVideo(
+            "${chat.id}:${message.id}", chat.id, message.id, video.video.id,
+            video.fileName.ifBlank { "Telegram video" }, chat.title, message.date,
+            video.video.size.toLong(), thumbnailFileId = thumb
+        )
+    }
+
+    fun searchVideos(query: String) {
+        currentQuery = query.trim()
+        _videos.value = _videos.value // Compose filters the loaded list; history remains intact.
+    }
+
+    fun download(video: TelegramVideo) = scope.launch {
+        runCatching {
+            if (chatMap[video.chatId]?.let { false } == true) return@runCatching
+            client.send(TdApi.DownloadFile(video.fileId, 32, 0, 0, false))
+            upsertDownload(video.copy(progress = 0))
+            _status.value = "Downloading ${video.title}"
+        }.onFailure { _error.value = it.message ?: "Download could not start" }
+    }
+
+    private fun updateFile(file: TdApi.File) {
+        val all = (_videos.value + _downloads.value).distinctBy { it.key }
+        val matching = all.firstOrNull { it.fileId == file.id } ?: return
+        val total = file.expectedSize.coerceAtLeast(file.local.downloadedSize)
+        val percent = if (total > 0) ((file.local.downloadedSize * 100) / total).toInt().coerceIn(0, 100) else 0
+        val updated = matching.copy(
+            progress = percent,
+            localPath = file.local.path.takeIf { it.isNotBlank() && file.local.isDownloadingCompleted },
+            downloaded = file.local.isDownloadingCompleted
+        )
+        upsertDownload(updated)
+        _videos.value = _videos.value.map { if (it.key == updated.key) updated else it }
+    }
+
+    private fun upsertDownload(item: TelegramVideo) {
+        _downloads.value = (_downloads.value.filterNot { it.key == item.key } + item)
+            .sortedByDescending { it.downloaded }.reversed()
+    }
+
+    suspend fun saveToGallery(video: TelegramVideo): Uri? = withContext(Dispatchers.IO) {
+        val path = video.localPath ?: _downloads.value.firstOrNull { it.key == video.key }?.localPath
+            ?: return@withContext null
+        val source = File(path)
+        if (!source.exists()) return@withContext null
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, safeName(video.title))
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/TG Video Downloader")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@withContext null
+        try {
+            resolver.openOutputStream(uri)?.use { output -> FileInputStream(source).use { it.copyTo(output) } }
+            if (Build.VERSION.SDK_INT >= 29) {
+                val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            }
+            uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+
+    private fun safeName(name: String): String {
+        val clean = name.replace(Regex("[^a-zA-Z0-9._ -]"), "_").trim()
+        return if (clean.endsWith(".mp4", true)) clean else "${clean.ifBlank { "telegram_video" }}.mp4"
+    }
+
+    fun visibleVideos(): List<TelegramVideo> {
+        val q = currentQuery
+        return if (q.isBlank()) _videos.value else _videos.value.filter {
+            it.title.contains(q, true) || it.chatTitle.contains(q, true)
+        }
+    }
+
+    companion object {
+        const val TELEGRAM_API_ID = 34421344
+    }
+}
