@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -64,6 +65,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -385,23 +393,53 @@ private fun AuthScreen(
                 Text(status, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 7.dp, bottom = 21.dp))
                 when (step) {
                     AuthStep.PHONE -> {
-                        Text("Country", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Box {
-                            Surface(modifier = Modifier.fillMaxWidth().clickable { countryMenuOpen = true }, color = Color(0xFFF4F8FC), shape = RoundedCornerShape(13.dp), border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
-                                Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(countries.firstOrNull { it.second == phoneCode }?.first ?: "Choose country / code", color = TextPrimary, modifier = Modifier.weight(1f))
-                                    Text(phoneCode, color = TelegramBlue, fontWeight = FontWeight.Bold)
-                                    Icon(Icons.Default.ExpandMore, null, tint = Muted)
+                        val countryCodeFocus = remember { FocusRequester() }
+                        val numberFocus = remember { FocusRequester() }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box {
+                                Surface(
+                                    modifier = Modifier.width(112.dp).height(56.dp).clickable { countryMenuOpen = true },
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)
+                                ) {
+                                    Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(flagForCountry(countries.firstOrNull { it.second == phoneCode }?.first ?: "Bangladesh"), fontSize = 19.sp)
+                                        Text(phoneCode, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(start = 5.dp).weight(1f))
+                                        Icon(Icons.Default.ExpandMore, null, tint = Muted)
+                                    }
+                                }
+                                DropdownMenu(expanded = countryMenuOpen, onDismissRequest = { countryMenuOpen = false }) {
+                                    countries.forEach { item ->
+                                        DropdownMenuItem(
+                                            text = { Text("${flagForCountry(item.first)}  ${item.first}  ${item.second}") },
+                                            onClick = { onPhoneCodeChange(item.second); countryMenuOpen = false; numberFocus.requestFocus() }
+                                        )
+                                    }
                                 }
                             }
-                            DropdownMenu(expanded = countryMenuOpen, onDismissRequest = { countryMenuOpen = false }) {
-                                countries.forEach { item -> DropdownMenuItem(text = { Text("${item.first}  ${item.second}") }, onClick = { onPhoneCodeChange(item.second); countryMenuOpen = false }) }
-                            }
+                            OutlinedTextField(
+                                value = phone,
+                                onValueChange = { onPhoneChange(it.filter { ch -> ch.isDigit() }) },
+                                modifier = Modifier.weight(1f).focusRequester(numberFocus).onPreviewKeyEvent { event ->
+                                    if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && phone.isEmpty()) {
+                                        countryCodeFocus.requestFocus(); true
+                                    } else false
+                                },
+                                label = { Text("Phone number") }, placeholder = { Text("1XXXXXXXXX") },
+                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                shape = RoundedCornerShape(14.dp)
+                            )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(value = phoneCode, onValueChange = onPhoneCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Country calling code") }, placeholder = { Text("+880") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(value = phone, onValueChange = { onPhoneChange(it.filter { ch -> ch.isDigit() }) }, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") }, placeholder = { Text("1XXXXXXXXX") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
+                        Spacer(Modifier.height(7.dp))
+                        OutlinedTextField(
+                            value = phoneCode,
+                            onValueChange = { raw -> onPhoneCodeChange(raw.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it else "+$it" }) },
+                            modifier = Modifier.width(112.dp).focusRequester(countryCodeFocus),
+                            label = { Text("Country code") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { numberFocus.requestFocus() })
+                        )
                         Spacer(Modifier.height(17.dp))
                         Button(onClick = onPhoneSubmit, enabled = !busy && phone.filter { it.isDigit() }.length >= 6 && phoneCode.startsWith("+"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Icon(Icons.Default.Send, null); Text(if (busy) "  Please wait…" else "  Send login code", fontSize = 15.sp) }
                     }
@@ -543,4 +581,18 @@ private fun readableSize(bytes: Long): String {
     if (bytes <= 0) return "Size unknown"
     val mb = bytes / (1024.0 * 1024.0)
     return if (mb >= 1024) String.format("%.1f GB", mb / 1024) else String.format("%.1f MB", mb)
+}
+
+private fun flagForCountry(name: String): String = when (name) {
+    "Bangladesh" -> "🇧🇩"; "United States" -> "🇺🇸"; "United Kingdom" -> "🇬🇧"; "India" -> "🇮🇳"
+    "Pakistan" -> "🇵🇰"; "Nepal" -> "🇳🇵"; "Sri Lanka" -> "🇱🇰"; "Malaysia" -> "🇲🇾"
+    "Saudi Arabia" -> "🇸🇦"; "United Arab Emirates" -> "🇦🇪"; "Qatar" -> "🇶🇦"; "Kuwait" -> "🇰🇼"
+    "Oman" -> "🇴🇲"; "Bahrain" -> "🇧🇭"; "Canada" -> "🇨🇦"; "Australia" -> "🇦🇺"
+    "New Zealand" -> "🇳🇿"; "Japan" -> "🇯🇵"; "South Korea" -> "🇰🇷"; "Singapore" -> "🇸🇬"
+    "Thailand" -> "🇹🇭"; "Indonesia" -> "🇮🇩"; "Philippines" -> "🇵🇭"; "Vietnam" -> "🇻🇳"
+    "China" -> "🇨🇳"; "Hong Kong" -> "🇭🇰"; "Germany" -> "🇩🇪"; "France" -> "🇫🇷"
+    "Italy" -> "🇮🇹"; "Spain" -> "🇪🇸"; "Netherlands" -> "🇳🇱"; "Sweden" -> "🇸🇪"
+    "Norway" -> "🇳🇴"; "Switzerland" -> "🇨🇭"; "Turkey" -> "🇹🇷"; "South Africa" -> "🇿🇦"
+    "Nigeria" -> "🇳🇬"; "Egypt" -> "🇪🇬"; "Brazil" -> "🇧🇷"; "Mexico" -> "🇲🇽"
+    else -> "🌐"
 }
