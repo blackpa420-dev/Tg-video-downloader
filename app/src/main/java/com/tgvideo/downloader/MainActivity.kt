@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Telegram
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -201,7 +200,7 @@ fun TGDownloaderApp() {
                                     Text("Load older videos")
                                 }
                             }
-                            if (filtered.isEmpty()) item { EmptyState("No videos loaded yet", "Tap Load older videos to scan more history.") }
+                            if (filteredVideos.isEmpty()) item { EmptyState("No videos loaded yet", "Tap Load older videos to scan more history.") }
                         }
                     } else {
                         Text("Your Telegram library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -309,7 +308,7 @@ private fun AuthScreen(
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Surface(color = Color(0xFF123D56), shape = RoundedCornerShape(20.dp), modifier = Modifier.size(60.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Telegram, null, tint = Cyan, modifier = Modifier.size(32.dp))
+                Icon(Icons.Default.CloudDownload, null, tint = Cyan, modifier = Modifier.size(32.dp))
             }
         }
         Spacer(Modifier.height(22.dp))
