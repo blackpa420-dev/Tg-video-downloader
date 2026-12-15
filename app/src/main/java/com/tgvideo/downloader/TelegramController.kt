@@ -318,7 +318,7 @@ class TelegramController(
                     chat.title, message.date, content.document.document.size.toLong(),
                     mimeType = content.document.mimeType,
                     thumbnailFileId = content.document.thumbnail?.file?.id,
-                    protectedContent = chat.protectedContent
+                    protectedContent = !message.canBeSaved
                 )
             }
             else -> return null
@@ -328,7 +328,7 @@ class TelegramController(
             "${chat.id}:${message.id}", chat.id, message.id, video.video.id,
             video.fileName.ifBlank { "Telegram video" }, chat.title, message.date,
             video.video.size.toLong(), mimeType = video.mimeType, thumbnailFileId = thumb,
-            protectedContent = chat.protectedContent
+            protectedContent = !message.canBeSaved
         )
     }
 
