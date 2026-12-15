@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -290,7 +292,7 @@ fun TGDownloaderApp() {
 
 @Composable
 private fun ApiSetupScreen(apiHash: String, onHashChange: (String) -> Unit, onConnect: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.Center) {
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
             Column(Modifier.padding(24.dp)) {
                 Surface(color = Color(0xFFE5F4FC), shape = RoundedCornerShape(19.dp), modifier = Modifier.size(62.dp)) {
@@ -337,8 +339,19 @@ private fun AuthScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var countryMenuOpen by remember { mutableStateOf(false) }
-    val countries = listOf("Bangladesh" to "+880", "United States" to "+1", "United Kingdom" to "+44", "India" to "+91", "Pakistan" to "+92", "Nepal" to "+977", "Malaysia" to "+60", "Saudi Arabia" to "+966", "United Arab Emirates" to "+971", "Canada" to "+1", "Australia" to "+61", "Japan" to "+81", "Singapore" to "+65", "Turkey" to "+90")
-    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    val countries = listOf(
+        "Bangladesh" to "+880", "United States" to "+1", "United Kingdom" to "+44", "India" to "+91",
+        "Pakistan" to "+92", "Nepal" to "+977", "Sri Lanka" to "+94", "Malaysia" to "+60",
+        "Saudi Arabia" to "+966", "United Arab Emirates" to "+971", "Qatar" to "+974", "Kuwait" to "+965",
+        "Oman" to "+968", "Bahrain" to "+973", "Canada" to "+1", "Australia" to "+61",
+        "New Zealand" to "+64", "Japan" to "+81", "South Korea" to "+82", "Singapore" to "+65",
+        "Thailand" to "+66", "Indonesia" to "+62", "Philippines" to "+63", "Vietnam" to "+84",
+        "China" to "+86", "Hong Kong" to "+852", "Germany" to "+49", "France" to "+33",
+        "Italy" to "+39", "Spain" to "+34", "Netherlands" to "+31", "Sweden" to "+46",
+        "Norway" to "+47", "Switzerland" to "+41", "Turkey" to "+90", "South Africa" to "+27",
+        "Nigeria" to "+234", "Egypt" to "+20", "Brazil" to "+55", "Mexico" to "+52"
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
             Column(Modifier.padding(24.dp)) {
                 Surface(color = Color(0xFFE5F4FC), shape = RoundedCornerShape(19.dp), modifier = Modifier.size(58.dp)) {
