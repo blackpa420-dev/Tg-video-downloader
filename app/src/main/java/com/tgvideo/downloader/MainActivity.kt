@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +55,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -99,6 +103,12 @@ fun TGDownloaderApp() {
     val scope = rememberCoroutineScope()
     var apiHash by remember { mutableStateOf(CredentialVault.read(context).orEmpty()) }
     var controller by remember { mutableStateOf<TelegramController?>(null) }
+    var accountMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(apiHash) {
+        if (controller == null && apiHash.isNotBlank()) {
+            controller = runCatching { TelegramController(context, apiHash) }.getOrNull()
+        }
+    }
     var phone by remember { mutableStateOf("") }
     var phoneCode by remember { mutableStateOf("+880") }
     var code by remember { mutableStateOf("") }
@@ -117,6 +127,7 @@ fun TGDownloaderApp() {
     val chats = controller?.chats?.collectAsState()?.value.orEmpty()
     val videos = controller?.videos?.collectAsState()?.value.orEmpty()
     val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
+    val busy = controller?.busy?.collectAsState()?.value ?: false
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -137,7 +148,7 @@ fun TGDownloaderApp() {
                 Brush.verticalGradient(listOf(Color(0xFFEAF5FF), Color(0xFFF7FAFE), Color(0xFFEFF6FD)))
             )
         ) {
-            if (controller == null) {
+            if (controller == null && apiHash.isBlank()) {
                 ApiSetupScreen(
                     apiHash = apiHash,
                     onHashChange = { apiHash = it },
@@ -152,6 +163,11 @@ fun TGDownloaderApp() {
                         }
                     }
                 )
+            } else if (controller == null) {
+                Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    CircularProgressIndicator(color = TelegramBlue)
+                    Text("Restoring your Telegram session…", color = Muted, modifier = Modifier.padding(top = 14.dp))
+                }
             } else if (step != AuthStep.READY) {
                 AuthScreen(
                     step = step,
@@ -173,10 +189,11 @@ fun TGDownloaderApp() {
                     onCodeSubmit = { controller?.submitCode(code) },
                     onPasswordSubmit = { controller?.submitPassword(password) },
                     onEmailSubmit = { controller?.submitEmail(email) },
-                    onEmailCodeSubmit = { controller?.submitEmailCode(emailCode) }
+                    onEmailCodeSubmit = { controller?.submitEmailCode(emailCode) },
+                    busy = busy
                 )
             } else {
-                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFDCEFFA)), contentAlignment = Alignment.Center) {
                             if (!profileAvatarPath.isNullOrBlank()) {
@@ -190,8 +207,13 @@ fun TGDownloaderApp() {
                             Text("TG Video Downloader", fontSize = 11.sp, color = Muted)
                             Text(status, fontSize = 10.sp, color = Muted, maxLines = 1)
                         }
-                        Surface(color = Color(0xFFE1F5EA), shape = CircleShape) {
-                            Text("CONNECTED", color = Color(0xFF16845B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                        Box {
+                            Surface(color = Color(0xFFE1F5EA), shape = CircleShape, modifier = Modifier.clickable { accountMenuOpen = true }) {
+                                Text("CONNECTED  ▾", color = Color(0xFF16845B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp))
+                            }
+                            DropdownMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
+                                DropdownMenuItem(text = { Text("Log out") }, onClick = { accountMenuOpen = false; controller?.logout(); controller = null })
+                            }
                         }
                     }
 
@@ -335,7 +357,8 @@ private fun AuthScreen(
     onCodeSubmit: () -> Unit,
     onPasswordSubmit: () -> Unit,
     onEmailSubmit: () -> Unit,
-    onEmailCodeSubmit: () -> Unit
+    onEmailCodeSubmit: () -> Unit,
+    busy: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var countryMenuOpen by remember { mutableStateOf(false) }
@@ -380,7 +403,7 @@ private fun AuthScreen(
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(value = phone, onValueChange = { onPhoneChange(it.filter { ch -> ch.isDigit() }) }, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") }, placeholder = { Text("1XXXXXXXXX") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(14.dp))
                         Spacer(Modifier.height(17.dp))
-                        Button(onClick = onPhoneSubmit, enabled = phone.filter { it.isDigit() }.length >= 6 && phoneCode.startsWith("+"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Send, null); Text("  Send login code", fontSize = 15.sp) }
+                        Button(onClick = onPhoneSubmit, enabled = !busy && phone.filter { it.isDigit() }.length >= 6 && phoneCode.startsWith("+"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Icon(Icons.Default.Send, null); Text(if (busy) "  Please wait…" else "  Send login code", fontSize = 15.sp) }
                     }
                     AuthStep.CODE -> {
                         OutlinedTextField(code, onCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("Telegram login code") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
@@ -391,7 +414,7 @@ private fun AuthScreen(
                             if (pasted.isNotBlank()) onCodeChange(pasted.filter { it.isDigit() })
                         }, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(13.dp)) { Icon(Icons.Default.ContentPaste, null); Text("  Paste code from clipboard") }
                         Spacer(Modifier.height(15.dp))
-                        Button(onClick = onCodeSubmit, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Verify code", fontSize = 15.sp) }
+                        Button(onClick = onCodeSubmit, enabled = !busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Verify code", fontSize = 15.sp) }
                     }
                     AuthStep.PASSWORD -> {
                         OutlinedTextField(password, onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Two-step verification password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
@@ -410,6 +433,7 @@ private fun AuthScreen(
                     }
                     else -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TelegramBlue) }
                 }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = TelegramBlue)
                 if (error.isNotBlank()) Text(error, color = Color(0xFFC33D48), fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 12.dp))
                 Text("Your Telegram login details are used only to connect this device.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 17.dp))
             }
