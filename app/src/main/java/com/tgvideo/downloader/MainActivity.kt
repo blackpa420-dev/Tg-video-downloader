@@ -123,6 +123,7 @@ fun TGDownloaderApp() {
     var email by remember { mutableStateOf("") }
     var emailCode by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
+    var messageDraft by remember { mutableStateOf("") }
     var screen by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
     var settingsPage by remember { mutableStateOf("Settings") }
@@ -193,12 +194,23 @@ fun TGDownloaderApp() {
                                 }
                                 if (chatMessages.isEmpty()) item { EmptyState("No messages loaded", "This chat has no visible messages in the current history page.") }
                             }
-                            Row(Modifier.fillMaxWidth().background(Color.White).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("＋", color = TelegramBlue, fontSize = 26.sp, modifier = Modifier.clickable { Toast.makeText(context, "Attachment actions will be connected next.", Toast.LENGTH_SHORT).show() }.padding(horizontal = 8.dp))
-                                Surface(Modifier.weight(1f), color = Color(0xFFF1F3F5), shape = RoundedCornerShape(24.dp)) {
-                                    Text("Message sending is not connected yet", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp))
-                                }
-                                Text("●", color = TelegramBlue, fontSize = 22.sp, modifier = Modifier.padding(horizontal = 10.dp))
+                            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("＋", color = TelegramBlue, fontSize = 25.sp, modifier = Modifier.clickable {
+                                    Toast.makeText(context, "Media attachments are being added next.", Toast.LENGTH_SHORT).show()
+                                }.padding(horizontal = 8.dp))
+                                OutlinedTextField(
+                                    value = messageDraft,
+                                    onValueChange = { messageDraft = it },
+                                    modifier = Modifier.weight(1f),
+                                    placeholder = { Text("Message", color = Muted) },
+                                    maxLines = 4,
+                                    shape = RoundedCornerShape(24.dp)
+                                )
+                                Text("➤", color = if (messageDraft.isBlank()) Muted else TelegramBlue, fontSize = 23.sp,
+                                    modifier = Modifier.clickable(enabled = messageDraft.isNotBlank()) {
+                                        controller?.sendTextMessage(selectedChat!!.id, messageDraft)
+                                        messageDraft = ""
+                                    }.padding(horizontal = 10.dp))
                             }
                         } else {
                             Row(Modifier.fillMaxWidth().background(TelegramBlue).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
