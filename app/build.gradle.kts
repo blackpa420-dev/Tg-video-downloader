@@ -16,6 +16,21 @@ android {
         versionName = "1.0.1"
     }
 
+    signingConfigs {
+        create("stableDebug") {
+            storeFile = file(System.getProperty("user.home") + "/.android/tg-video-downloader.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stableDebug")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
