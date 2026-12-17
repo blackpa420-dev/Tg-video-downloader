@@ -30,7 +30,8 @@ jobs:
           key: tg-video-downloader-debug-keystore-v1
       - name: Prepare supplied launcher icon
         run: |
-          base64 -d app/src/main/res/drawable-nodpi/ic_launcher_brand.webp.b64 > app/src/main/res/drawable-nodpi/ic_launcher_brand.webp
+          mkdir -p app/src/main/res/drawable-nodpi
+          base64 -d app/icon-assets/ic_launcher_brand.webp.b64 > app/src/main/res/drawable-nodpi/ic_launcher_brand.webp
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK
