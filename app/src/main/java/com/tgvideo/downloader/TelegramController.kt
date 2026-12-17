@@ -343,7 +343,7 @@ class TelegramController(
         loadingChatHistory = true
         try {
         runCatching {
-            val history = client.send(TdApi.GetChatHistory(chat.id, oldestChatMessageId, 0, 100, false))
+            val history = client.send(TdApi.GetChatHistory(chat.id, oldestChatMessageId, if (oldestChatMessageId == 0L) 0 else -1, 100, false))
             val page = history.messages.asList()
             if (page.isEmpty()) chatHistoryExhausted = true
             if (page.isNotEmpty()) oldestChatMessageId = page.minOf { it.id }
