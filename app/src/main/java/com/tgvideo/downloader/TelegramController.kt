@@ -354,7 +354,16 @@ class TelegramController(
                         size = photo?.size?.toLong() ?: 0L
                         localPath = photo?.local?.path?.takeIf { photo.local.isDownloadingCompleted }
                     }
-                    else -> Unit
+                    else -> {
+                        // Keep service and less-common Telegram message types visible in history.
+                        body = content.javaClass.simpleName
+                            .removePrefix("Message")
+                            .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+                            .ifBlank { "Telegram message" }
+                    }
+                }
+                if (body.isBlank() && kind.isBlank()) {
+                    body = "Telegram message"
                 }
                 TelegramChatMessage(
                     key = "${chat.id}:${message.id}", messageId = message.id, date = message.date,
@@ -362,7 +371,7 @@ class TelegramController(
                     thumbnailPath = thumbPath, localPath = localPath, mediaName = name,
                     mediaSize = size, canSave = message.canBeSaved
                 )
-            }.filter { it.text.isNotBlank() || it.mediaKind.isNotBlank() }
+            }
             _chatMessages.value = (mapped + _chatMessages.value).distinctBy { it.key }.sortedBy { it.date }
             _status.value = "Loaded ${_chatMessages.value.size} messages"
         }.onFailure { _error.value = it.message ?: "Could not load chat messages" }
@@ -370,10 +379,9 @@ class TelegramController(
 
     fun playChatMedia(message: TelegramChatMessage) = scope.launch {
         val id = message.mediaFileId ?: return@launch
-        if (!message.canSave) {
-            _error.value = "Telegram does not allow saving this message."
-            return@launch
-        }
+        // canBeSaved controls forwarding/saving, not whether the user may view media
+        // inside Telegram. Request an in-app cache copy for playback without exposing
+        // a save/export action for protected messages.
         playbackFileMessages[id] = message.key
         runCatching { client.send(TdApi.DownloadFile(id, 32, 0, 0, true)) }
             .onFailure { _error.value = it.message ?: "Could not load media for playback" }
