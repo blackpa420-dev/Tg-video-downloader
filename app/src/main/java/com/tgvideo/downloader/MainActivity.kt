@@ -104,7 +104,7 @@ import java.util.Date
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        StartupTrace.mark(this, "MainActivity onCreate")
+        StartupTrace.begin(this)
         setContent { TGDownloaderApp() }
     }
 }
@@ -126,6 +126,7 @@ fun TGDownloaderApp() {
     var controller by remember { mutableStateOf<TelegramController?>(null) }
     var startupError by remember { mutableStateOf("") }
     var startupAttempt by remember { mutableStateOf(0) }
+    val previousStartupStage = remember { StartupTrace.previous(context) }
     var drawerOpen by remember { mutableStateOf(false) }
     var accountMenuOpen by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf("") }
@@ -153,6 +154,10 @@ fun TGDownloaderApp() {
     val profileAvatarPath = controller?.profileAvatarPath?.collectAsState()?.value
     LaunchedEffect(apiHash, startupAttempt) {
         if (apiHash.isNotBlank() && controller == null) {
+            if (StartupTrace.isInterrupted(previousStartupStage) && startupAttempt == 0) {
+                startupError = "The previous app process stopped during Telegram startup. Please share the checkpoint below."
+                return@LaunchedEffect
+            }
             startupError = ""
             runCatching {
                 if (CredentialVault.read(context) != apiHash) CredentialVault.write(context, apiHash)
