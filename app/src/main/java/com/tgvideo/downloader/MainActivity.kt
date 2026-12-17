@@ -423,7 +423,6 @@ private fun AuthScreen(
                 Text(status, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 7.dp, bottom = 21.dp))
                 when (step) {
                     AuthStep.PHONE -> {
-                        val countryCodeFocus = remember { FocusRequester() }
                         val numberFocus = remember { FocusRequester() }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
@@ -443,7 +442,7 @@ private fun AuthScreen(
                                 onValueChange = { onPhoneChange(it.filter { ch -> ch.isDigit() }) },
                                 modifier = Modifier.weight(1f).widthIn(min = 0.dp).focusRequester(numberFocus).onPreviewKeyEvent { event ->
                                     if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && phone.isEmpty()) {
-                                        countryCodeFocus.requestFocus(); true
+                                        false
                                     } else false
                                 },
                                 label = { Text("Phone number") }, placeholder = { Text("1XXXXXXXXX") },
