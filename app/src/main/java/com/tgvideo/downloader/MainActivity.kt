@@ -123,6 +123,8 @@ fun TGDownloaderApp() {
     val scope = rememberCoroutineScope()
     var apiHash by remember { mutableStateOf(CredentialVault.read(context) ?: "6966ea327688c4255dad92933112434c") }
     var controller by remember { mutableStateOf<TelegramController?>(null) }
+    var startupError by remember { mutableStateOf("") }
+    var startupAttempt by remember { mutableStateOf(0) }
     var drawerOpen by remember { mutableStateOf(false) }
     var accountMenuOpen by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf("") }
@@ -148,10 +150,17 @@ fun TGDownloaderApp() {
     }
     val profileName = controller?.profileName?.collectAsState()?.value ?: "Telegram account"
     val profileAvatarPath = controller?.profileAvatarPath?.collectAsState()?.value
-    LaunchedEffect(apiHash) {
-        if (apiHash.isNotBlank()) {
-            if (CredentialVault.read(context) != apiHash) CredentialVault.write(context, apiHash)
-            if (controller == null) controller = runCatching { TelegramController(context, apiHash) }.getOrNull()
+    LaunchedEffect(apiHash, startupAttempt) {
+        if (apiHash.isNotBlank() && controller == null) {
+            startupError = ""
+            runCatching {
+                if (CredentialVault.read(context) != apiHash) CredentialVault.write(context, apiHash)
+            }.onFailure {
+                startupError = "Secure credential storage warning: ${it.message ?: it.javaClass.simpleName}"
+            }
+            runCatching { TelegramController(context, apiHash) }
+                .onSuccess { controller = it; startupError = "" }
+                .onFailure { startupError = "Telegram startup failed: ${it.message ?: it.javaClass.simpleName}" }
         }
     }
     val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
@@ -193,6 +202,15 @@ fun TGDownloaderApp() {
                             Toast.makeText(context, it.message ?: "Could not start Telegram", Toast.LENGTH_LONG).show(); null
                         }
                     }
+                }
+                controller == null && startupError.isNotBlank() -> Column(
+                    Modifier.fillMaxSize().statusBarsPadding().padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("Telegram could not start", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(startupError, color = Muted, modifier = Modifier.padding(top = 12.dp))
+                    Button(onClick = { startupAttempt++ }, modifier = Modifier.padding(top = 18.dp)) { Text("Retry") }
                 }
                 controller == null -> Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(color = TelegramBlue)
