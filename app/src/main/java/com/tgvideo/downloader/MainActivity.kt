@@ -104,6 +104,7 @@ import java.util.Date
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StartupTrace.mark(this, "MainActivity onCreate")
         setContent { TGDownloaderApp() }
     }
 }
@@ -158,9 +159,17 @@ fun TGDownloaderApp() {
             }.onFailure {
                 startupError = "Secure credential storage warning: ${it.message ?: it.javaClass.simpleName}"
             }
+            StartupTrace.mark(context, "creating TelegramController")
             runCatching { TelegramController(context, apiHash) }
-                .onSuccess { controller = it; startupError = "" }
-                .onFailure { startupError = "Telegram startup failed: ${it.message ?: it.javaClass.simpleName}" }
+                .onSuccess {
+                    controller = it
+                    startupError = ""
+                    StartupTrace.mark(context, "TelegramController created; waiting for Telegram authorization")
+                }
+                .onFailure {
+                    startupError = "Telegram startup failed: ${it.message ?: it.javaClass.simpleName}"
+                    StartupTrace.mark(context, "controller creation failed: ${it.javaClass.simpleName}")
+                }
         }
     }
     val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
@@ -210,7 +219,8 @@ fun TGDownloaderApp() {
                 ) {
                     Text("Telegram could not start", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(startupError, color = Muted, modifier = Modifier.padding(top = 12.dp))
-                    Button(onClick = { startupAttempt++ }, modifier = Modifier.padding(top = 18.dp)) { Text("Retry") }
+                    Text("Last startup checkpoint: ${StartupTrace.read(context)}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+                    Button(onClick = { StartupTrace.clear(context); startupAttempt++ }, modifier = Modifier.padding(top = 18.dp)) { Text("Retry") }
                 }
                 controller == null -> Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(color = TelegramBlue)
