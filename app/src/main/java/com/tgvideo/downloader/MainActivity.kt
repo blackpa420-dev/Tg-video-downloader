@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,6 +159,15 @@ fun TGDownloaderApp() {
     val error = controller?.error?.collectAsState()?.value.orEmpty()
     val chats = controller?.chats?.collectAsState()?.value.orEmpty()
     val chatMessages = controller?.chatMessages?.collectAsState()?.value.orEmpty()
+    val chatListState = rememberLazyListState()
+    var initialChatScrollKey by remember { mutableStateOf("") }
+    LaunchedEffect(screen, selectedChat?.id, chatMessages.size) {
+        val chatKey = selectedChat?.id?.toString().orEmpty()
+        if (screen == "Chat" && chatKey.isNotBlank() && chatMessages.isNotEmpty() && initialChatScrollKey != chatKey) {
+            chatListState.scrollToItem(chatMessages.size)
+            initialChatScrollKey = chatKey
+        }
+    }
     val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
     val busy = controller?.busy?.collectAsState()?.value ?: false
 
@@ -204,7 +214,7 @@ fun TGDownloaderApp() {
                                 }
                                 Text("⋮", fontSize = 24.sp, color = Muted, modifier = Modifier.clickable { drawerOpen = true }.padding(horizontal = 8.dp))
                             }
-                            LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFE9F1F6)).padding(horizontal = 10.dp),
+                            LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFFE9F1F6)).padding(horizontal = 10.dp),
                                 reverseLayout = false, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 item {
                                     Text("LOAD OLDER MESSAGES", color = TelegramBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -258,7 +268,7 @@ fun TGDownloaderApp() {
                                     LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
                                         val filtered = chats.filter { it.title.contains(search, true) || it.lastMessage.contains(search, true) }
                                         items(filtered, key = { it.id }) { chat ->
-                                            ChatCard(chat) { selectedChat = chat; screen = "Chat"; search = ""; controller?.openChat(chat) }
+                                            ChatCard(chat) { selectedChat = chat; initialChatScrollKey = ""; screen = "Chat"; search = ""; controller?.openChat(chat) }
                                         }
                                         item { Text("LOAD MORE CHATS", color = TelegramBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                             modifier = Modifier.fillMaxWidth().clickable { controller?.loadMoreChats() }.padding(18.dp)) }
@@ -550,7 +560,7 @@ private fun ChatMessageBubble(message: TelegramChatMessage, onPlay: () -> Unit) 
                             val playerContext = androidx.compose.ui.platform.LocalContext.current
                             val exoPlayer = remember(message.localPath) {
                                 ExoPlayer.Builder(playerContext).build().apply {
-                                    setMediaItem(MediaItem.fromUri(message.localPath))
+                                    setMediaItem(MediaItem.fromUri(message.localPath!!))
                                     prepare()
                                     playWhenReady = true
                                 }
