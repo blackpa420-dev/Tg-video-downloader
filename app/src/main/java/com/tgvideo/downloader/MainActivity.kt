@@ -113,12 +113,8 @@ fun TGDownloaderApp() {
     val scope = rememberCoroutineScope()
     var apiHash by remember { mutableStateOf(CredentialVault.read(context).orEmpty()) }
     var controller by remember { mutableStateOf<TelegramController?>(null) }
+    var drawerOpen by remember { mutableStateOf(false) }
     var accountMenuOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(apiHash) {
-        if (controller == null && apiHash.isNotBlank()) {
-            controller = runCatching { TelegramController(context, apiHash) }.getOrNull()
-        }
-    }
     var phone by remember { mutableStateOf("") }
     var phoneCode by remember { mutableStateOf("+880") }
     var code by remember { mutableStateOf("") }
@@ -126,26 +122,26 @@ fun TGDownloaderApp() {
     var email by remember { mutableStateOf("") }
     var emailCode by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
-    var activeTab by remember { mutableStateOf("Chats") }
+    var screen by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
+    var settingsPage by remember { mutableStateOf("Settings") }
     val profileName = controller?.profileName?.collectAsState()?.value ?: "Telegram account"
     val profileAvatarPath = controller?.profileAvatarPath?.collectAsState()?.value
-
+    LaunchedEffect(apiHash) {
+        if (controller == null && apiHash.isNotBlank()) controller = runCatching { TelegramController(context, apiHash) }.getOrNull()
+    }
     val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
     val status = controller?.status?.collectAsState()?.value ?: "Connect your Telegram account"
     val error = controller?.error?.collectAsState()?.value.orEmpty()
     val chats = controller?.chats?.collectAsState()?.value.orEmpty()
-    val videos = controller?.videos?.collectAsState()?.value.orEmpty()
     val chatMessages = controller?.chatMessages?.collectAsState()?.value.orEmpty()
     val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
     val busy = controller?.busy?.collectAsState()?.value ?: false
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = TelegramBlue, onPrimary = Color.White, secondary = Color(0xFF35A7DE),
+        colorScheme = lightColorScheme(primary = TelegramBlue, onPrimary = Color.White, secondary = Color(0xFF35A7DE),
             background = Ink, surface = Panel, onBackground = TextPrimary, onSurface = TextPrimary,
-            surfaceVariant = Panel2, onSurfaceVariant = Muted
-        ),
+            surfaceVariant = Panel2, onSurfaceVariant = Muted),
         typography = MaterialTheme.typography.copy(
             bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, color = TextPrimary),
             bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, color = TextPrimary),
@@ -154,155 +150,169 @@ fun TGDownloaderApp() {
             titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold)
         )
     ) {
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFFEAF5FF), Color(0xFFF7FAFE), Color(0xFFEFF6FD)))
-            )
-        ) {
-            if (controller == null && apiHash.isBlank()) {
-                ApiSetupScreen(
-                    apiHash = apiHash,
-                    onHashChange = { apiHash = it },
-                    onConnect = {
-                        val value = apiHash.trim()
-                        if (value.isNotBlank()) {
-                            CredentialVault.write(context, value)
-                            controller = runCatching { TelegramController(context, value) }.getOrElse {
-                                Toast.makeText(context, it.message ?: "Could not start Telegram", Toast.LENGTH_LONG).show()
-                                null
-                            }
+        Box(Modifier.fillMaxSize().background(Color(0xFFF4F7FA))) {
+            when {
+                controller == null && apiHash.isBlank() -> ApiSetupScreen(apiHash, { apiHash = it }) {
+                    val value = apiHash.trim()
+                    if (value.isNotBlank()) {
+                        CredentialVault.write(context, value)
+                        controller = runCatching { TelegramController(context, value) }.getOrElse {
+                            Toast.makeText(context, it.message ?: "Could not start Telegram", Toast.LENGTH_LONG).show(); null
                         }
                     }
-                )
-            } else if (controller == null) {
-                Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                }
+                controller == null -> Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(color = TelegramBlue)
                     Text("Restoring your Telegram session…", color = Muted, modifier = Modifier.padding(top = 14.dp))
                 }
-            } else if (step != AuthStep.READY) {
-                AuthScreen(
-                    step = step,
-                    status = status,
-                    error = error,
-                    phone = phone,
-                    phoneCode = phoneCode,
-                    code = code,
-                    password = password,
-                    email = email,
-                    emailCode = emailCode,
-                    onPhoneChange = { phone = it },
-                    onPhoneCodeChange = { phoneCode = it },
-                    onCodeChange = { code = it },
-                    onPasswordChange = { password = it },
-                    onEmailChange = { email = it },
-                    onEmailCodeChange = { emailCode = it },
-                    onPhoneSubmit = { controller?.submitPhone(phoneCode + phone.filter { it.isDigit() }) },
-                    onCodeSubmit = { controller?.submitCode(code) },
-                    onPasswordSubmit = { controller?.submitPassword(password) },
-                    onEmailSubmit = { controller?.submitEmail(email) },
-                    onEmailCodeSubmit = { controller?.submitEmailCode(emailCode) },
-                    busy = busy
-                )
-            } else {
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFDCEFFA)), contentAlignment = Alignment.Center) {
-                            if (!profileAvatarPath.isNullOrBlank()) {
-                                AsyncImage(model = File(profileAvatarPath), contentDescription = "Telegram profile", modifier = Modifier.fillMaxSize().clip(CircleShape))
-                            } else {
-                                Icon(Icons.Default.Person, null, tint = TelegramBlue, modifier = Modifier.size(27.dp))
-                            }
-                        }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(profileName, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            Text("TG Video Downloader", fontSize = 11.sp, color = Muted)
-                            Text(status, fontSize = 10.sp, color = Muted, maxLines = 1)
-                        }
-                        Box {
-                            Surface(color = Color(0xFFE1F5EA), shape = CircleShape, modifier = Modifier.clickable { accountMenuOpen = true }) {
-                                Text("CONNECTED  ▾", color = Color(0xFF16845B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp))
-                            }
-                            DropdownMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
-                                DropdownMenuItem(text = { Text("Log out") }, onClick = { accountMenuOpen = false; controller?.logout(); controller = null })
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(22.dp))
-                    if (selectedChat != null && activeTab == "Chat") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(color = Panel2, shape = CircleShape, modifier = Modifier.clickable {
-                                selectedChat = null
-                                activeTab = "Chats"
-                            }) {
-                                Icon(Icons.Default.ArrowBack, "Back", modifier = Modifier.padding(9.dp), tint = TextPrimary)
-                            }
-                            Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                Text(selectedChat!!.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
-                                Text("${chatMessages.size} messages loaded", color = Muted, fontSize = 11.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            item {
-                                FilledTonalButton(onClick = { controller?.loadOlderChatMessages() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Load older messages")
+                step != AuthStep.READY -> AuthScreen(step, status, error, phone, phoneCode, code, password, email, emailCode,
+                    { phone = it }, { phoneCode = it }, { code = it }, { password = it }, { email = it }, { emailCode = it },
+                    { controller?.submitPhone(phoneCode + phone.filter { c -> c.isDigit() }) },
+                    { controller?.submitCode(code) }, { controller?.submitPassword(password) },
+                    { controller?.submitEmail(email) }, { controller?.submitEmailCode(emailCode) }, busy)
+                else -> {
+                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                        if (screen == "Chat" && selectedChat != null) {
+                            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("‹", color = TelegramBlue, fontSize = 30.sp, modifier = Modifier.clickable { screen = "Chats"; selectedChat = null }.padding(end = 14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(selectedChat!!.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(status, fontSize = 11.sp, color = Muted, maxLines = 1)
                                 }
+                                Text("⋮", fontSize = 24.sp, color = Muted, modifier = Modifier.clickable { drawerOpen = true }.padding(horizontal = 8.dp))
                             }
-                            items(chatMessages, key = { it.key }) { message ->
-                                ChatMessageBubble(message, onPlay = { controller?.playChatMedia(message) })
-                            }
-                            if (chatMessages.isEmpty()) item { EmptyState("No messages found", "This chat may not have any messages available yet.") }
-                        }
-                    } else {
-                        Text("Chats", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Your Telegram conversations and video library.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
-                        Spacer(Modifier.height(16.dp))
-                        SearchField(search, { search = it }, "Search chats or downloads")
-                        Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Chats", "Downloads").forEach { tab ->
-                                FilterChip(selected = activeTab == tab, onClick = { activeTab = tab; search = "" }, label = { Text(tab) })
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        if (activeTab == "Chats") {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
-                                val filtered = chats.filter { it.title.contains(search, true) || it.lastMessage.contains(search, true) }
-                                items(filtered, key = { it.id }) { chat ->
-                                    ChatCard(chat) {
-                                        selectedChat = chat
-                                        search = ""
-                                        activeTab = "Chat"
-                                        controller?.openChat(chat)
-                                    }
-                                }
+                            LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFE9F1F6)).padding(horizontal = 10.dp),
+                                reverseLayout = false, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 item {
-                                    FilledTonalButton(onClick = { controller?.loadMoreChats() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Load more chats")
-                                    }
+                                    Text("LOAD OLDER MESSAGES", color = TelegramBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.fillMaxWidth().clickable { controller?.loadOlderChatMessages() }.padding(12.dp))
                                 }
-                                if (filtered.isEmpty()) item { EmptyState("No chats found", "Your accessible Telegram chats will appear here.") }
+                                items(chatMessages, key = { it.key }) { message ->
+                                    ChatMessageBubble(message, onPlay = { controller?.playChatMedia(message) })
+                                }
+                                if (chatMessages.isEmpty()) item { EmptyState("No messages loaded", "This chat has no visible messages in the current history page.") }
+                            }
+                            Row(Modifier.fillMaxWidth().background(Color.White).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("＋", color = TelegramBlue, fontSize = 26.sp, modifier = Modifier.clickable { Toast.makeText(context, "Attachment actions will be connected next.", Toast.LENGTH_SHORT).show() }.padding(horizontal = 8.dp))
+                                Surface(Modifier.weight(1f), color = Color(0xFFF1F3F5), shape = RoundedCornerShape(24.dp)) {
+                                    Text("Message sending is not connected yet", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp))
+                                }
+                                Text("●", color = TelegramBlue, fontSize = 22.sp, modifier = Modifier.padding(horizontal = 10.dp))
                             }
                         } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                                val filtered = downloads.filter { it.title.contains(search, true) || it.chatTitle.contains(search, true) }
-                                items(filtered, key = { it.key }) { video ->
-                                    VideoCard(video, onDownload = { controller?.download(video) }, onPause = { controller?.togglePause(video) }, onSave = {
-                                        scope.launch {
-                                            val uri = controller?.saveToGallery(video)
-                                            Toast.makeText(context, if (uri != null) "Saved to gallery" else "File not ready", Toast.LENGTH_SHORT).show()
-                                        }
-                                    })
+                            Row(Modifier.fillMaxWidth().background(TelegramBlue).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("☰", color = Color.White, fontSize = 23.sp, modifier = Modifier.clickable { drawerOpen = true }.padding(end = 18.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (screen == "SettingsPage") settingsPage else screen, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                    if (screen == "Chats") Text("Telegram", color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
                                 }
-                                if (filtered.isEmpty()) item { EmptyState("No downloads yet", "Videos you download will appear here.") }
+                                Text("⌕", color = Color.White, fontSize = 27.sp, modifier = Modifier.clickable { screen = "Search"; search = "" }.padding(horizontal = 10.dp))
+                                Text("⋮", color = Color.White, fontSize = 24.sp, modifier = Modifier.clickable { accountMenuOpen = true })
+                                DropdownMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
+                                    DropdownMenuItem(text = { Text("Profile") }, onClick = { accountMenuOpen = false; screen = "Profile" })
+                                    DropdownMenuItem(text = { Text("Log out") }, onClick = { accountMenuOpen = false; controller?.logout(); controller = null })
+                                }
+                            }
+                            when (screen) {
+                                "Chats", "Archived Chats", "Search" -> {
+                                    if (screen == "Search" || screen == "Chats") SearchField(search, { search = it }, "Search messages and people")
+                                    if (screen == "Chats") Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                        Text("ALL CHATS", color = TelegramBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("PERSONAL", color = Muted, fontSize = 12.sp)
+                                        Text("UNREAD", color = Muted, fontSize = 12.sp)
+                                    }
+                                    LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
+                                        val filtered = chats.filter { it.title.contains(search, true) || it.lastMessage.contains(search, true) }
+                                        items(filtered, key = { it.id }) { chat ->
+                                            ChatCard(chat) { selectedChat = chat; screen = "Chat"; search = ""; controller?.openChat(chat) }
+                                        }
+                                        item { Text("LOAD MORE CHATS", color = TelegramBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.fillMaxWidth().clickable { controller?.loadMoreChats() }.padding(18.dp)) }
+                                        if (filtered.isEmpty()) item { EmptyState("No chats found", "Your real Telegram conversations will appear here after sync.") }
+                                    }
+                                }
+                                "Downloads" -> LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color.White).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(downloads, key = { it.key }) { video ->
+                                        VideoCard(video, onDownload = { controller?.download(video) }, onPause = { controller?.togglePause(video) }, onSave = {
+                                            scope.launch {
+                                                val uri = controller?.saveToGallery(video)
+                                                Toast.makeText(context, if (uri != null) "Saved to gallery" else "File not ready", Toast.LENGTH_SHORT).show()
+                                            }
+                                        })
+                                    }
+                                    if (downloads.isEmpty()) item { EmptyState("No downloads yet", "Files you download from Telegram will appear here.") }
+                                }
+                                "Contacts", "Calls", "Saved Messages", "Profile" -> {
+                                    val heading = when (screen) {
+                                        "Contacts" -> "Your Telegram contacts"
+                                        "Calls" -> "Recent Telegram calls"
+                                        "Saved Messages" -> "Your saved messages"
+                                        else -> profileName
+                                    }
+                                    Column(Modifier.weight(1f).fillMaxWidth().background(Color.White).verticalScroll(rememberScrollState()).padding(22.dp)) {
+                                        if (screen == "Profile" && !profileAvatarPath.isNullOrBlank()) AsyncImage(model = File(profileAvatarPath), contentDescription = "Profile photo", modifier = Modifier.size(88.dp).clip(CircleShape))
+                                        Text(heading, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (screen == "Profile") "Telegram account profile" else "This section will display live account data when its TDLib data source is connected.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                                        if (screen == "Profile") Text(status, color = TelegramBlue, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
+                                        if (screen == "Contacts") Text("Contacts are not loaded by this build yet.", color = Muted, modifier = Modifier.padding(top = 20.dp))
+                                        if (screen == "Calls") Text("Call history is not loaded by this build yet.", color = Muted, modifier = Modifier.padding(top = 20.dp))
+                                        if (screen == "Saved Messages") Text("Open the Saved Messages chat in Telegram to see its real contents here.", color = Muted, modifier = Modifier.padding(top = 20.dp))
+                                    }
+                                }
+                                "Settings", "SettingsPage" -> {
+                                    LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color.White).padding(12.dp)) {
+                                        item { Text(profileName, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp)) }
+                                        item { Text("Telegram account · $status", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)) }
+                                        val options = listOf("Edit Profile", "Notifications and Sounds", "Privacy and Security", "Data and Storage", "Chat Settings", "Devices", "Language", "Appearance")
+                                        items(options) { option ->
+                                            Row(Modifier.fillMaxWidth().clickable { settingsPage = option; screen = "SettingsPage" }.padding(horizontal = 12.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(when(option) { "Edit Profile" -> "◉"; "Notifications and Sounds" -> "♬"; "Privacy and Security" -> "▣"; "Data and Storage" -> "⇩"; "Chat Settings" -> "▤"; "Devices" -> "▣"; "Language" -> "文"; else -> "◐" },
+                                                    color = TelegramBlue, fontSize = 20.sp, modifier = Modifier.width(42.dp))
+                                                Text(option, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                                Text("›", color = Muted, fontSize = 22.sp)
+                                            }
+                                            Divider(color = BorderSoft)
+                                        }
+                                        if (screen == "SettingsPage") item {
+                                            Text(settingsPage, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
+                                            Text("This settings page is a UI entry point. Only options supported by the connected Telegram API will be made editable.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                                        }
+                                    }
+                                }
+                                else -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { EmptyState(screen, "This section is being prepared.") }
+                            }
+                            if (screen != "Chat") Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceAround) {
+                                listOf("Contacts", "Calls", "Chats", "Settings").forEach { item ->
+                                    Column(Modifier.clickable { screen = item }.padding(horizontal = 8.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(when(item) { "Contacts" -> "♙"; "Calls" -> "☎"; "Chats" -> "▤"; else -> "⚙" }, color = if (screen == item) TelegramBlue else Muted, fontSize = 20.sp)
+                                        Text(item, color = if (screen == item) TelegramBlue else Muted, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+                        if (error.isNotBlank()) Text(error, color = Color(0xFFC33D48), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Color.White).padding(8.dp))
+                    }
+                    if (drawerOpen) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f)).clickable { drawerOpen = false }) {
+                            Column(Modifier.fillMaxHeight().fillMaxWidth(.82f).background(Color.White).clickable(enabled = false) {}.verticalScroll(rememberScrollState())) {
+                                Box(Modifier.fillMaxWidth().background(TelegramBlue).padding(20.dp)) {
+                                    Column {
+                                        if (!profileAvatarPath.isNullOrBlank()) AsyncImage(model = File(profileAvatarPath), contentDescription = null, modifier = Modifier.size(58.dp).clip(CircleShape))
+                                        else Box(Modifier.size(58.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Text("T", color = TelegramBlue, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+                                        Text(profileName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(top = 12.dp))
+                                        Text(status, color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
+                                    }
+                                }
+                                listOf("New Group", "Contacts", "Calls", "People Nearby", "Saved Messages", "Archived Chats", "Downloads", "Settings", "Profile").forEach { item ->
+                                    Row(Modifier.fillMaxWidth().clickable { drawerOpen = false; screen = item }.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(when(item) { "New Group" -> "＋"; "Contacts" -> "♙"; "Calls" -> "☎"; "People Nearby" -> "⌖"; "Saved Messages" -> "▣"; "Archived Chats" -> "⌑"; "Downloads" -> "⇩"; "Settings" -> "⚙"; else -> "◉" },
+                                            color = TelegramBlue, fontSize = 20.sp, modifier = Modifier.width(42.dp))
+                                        Text(item, fontSize = 15.sp)
+                                    }
+                                }
                             }
                         }
                     }
-                    if (error.isNotBlank()) {
-                        Text(error, color = Color(0xFFC33D48), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    Text("Protected Telegram content cannot be downloaded.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
