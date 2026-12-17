@@ -157,6 +157,7 @@ class TelegramController(
     }
 
     private suspend fun handleAuth(state: TdApi.AuthorizationState) {
+        StartupTrace.mark(context, "Telegram authorization state: ${state.javaClass.simpleName}")
         when (state) {
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
                 _step.value = AuthStep.PHONE
