@@ -78,7 +78,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.viewinterop.AndroidView
-import android.widget.VideoView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -544,13 +547,21 @@ private fun ChatMessageBubble(message: TelegramChatMessage, onPlay: () -> Unit) 
                 if (message.mediaKind == "video" || message.mediaKind == "photo") {
                     if (!message.localPath.isNullOrBlank()) {
                         if (message.mediaKind == "video") {
+                            val playerContext = androidx.compose.ui.platform.LocalContext.current
+                            val exoPlayer = remember(message.localPath) {
+                                ExoPlayer.Builder(playerContext).build().apply {
+                                    setMediaItem(MediaItem.fromUri(message.localPath))
+                                    prepare()
+                                    playWhenReady = true
+                                }
+                            }
+                            DisposableEffect(exoPlayer) {
+                                onDispose { exoPlayer.release() }
+                            }
                             AndroidView(
-                                factory = { ctx -> VideoView(ctx).apply {
-                                    setVideoPath(message.localPath)
-                                    setOnPreparedListener { player -> player.isLooping = false; start() }
-                                } },
-                                modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)),
-                                update = { view -> if (view.tag != message.localPath) { view.tag = message.localPath; view.setVideoPath(message.localPath); view.start() } }
+                                factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = true } },
+                                update = { view -> view.player = exoPlayer },
+                                modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(12.dp))
                             )
                         } else {
                             AsyncImage(model = File(message.localPath), contentDescription = "Telegram photo", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
