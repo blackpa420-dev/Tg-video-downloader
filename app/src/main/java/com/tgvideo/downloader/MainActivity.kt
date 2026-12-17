@@ -7,7 +7,9 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -86,6 +90,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.io.File
@@ -112,7 +117,7 @@ private val BorderSoft = Color(0xFFE2EAF3)
 fun TGDownloaderApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var apiHash by remember { mutableStateOf(CredentialVault.read(context).orEmpty()) }
+    var apiHash by remember { mutableStateOf(CredentialVault.read(context) ?: "6966ea327688c4255dad92933112434c") }
     var controller by remember { mutableStateOf<TelegramController?>(null) }
     var drawerOpen by remember { mutableStateOf(false) }
     var accountMenuOpen by remember { mutableStateOf(false) }
@@ -127,10 +132,23 @@ fun TGDownloaderApp() {
     var screen by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
     var settingsPage by remember { mutableStateOf("Settings") }
+    BackHandler(enabled = controller?.step?.value == AuthStep.READY) {
+        when {
+            drawerOpen -> drawerOpen = false
+            screen == "Chat" -> { screen = "Chats"; selectedChat = null }
+            screen == "Search" -> { screen = "Chats"; search = "" }
+            screen == "SettingsPage" -> screen = "Settings"
+            screen != "Chats" -> screen = "Chats"
+            else -> { /* Keep the app on its home screen instead of exiting. */ }
+        }
+    }
     val profileName = controller?.profileName?.collectAsState()?.value ?: "Telegram account"
     val profileAvatarPath = controller?.profileAvatarPath?.collectAsState()?.value
     LaunchedEffect(apiHash) {
-        if (controller == null && apiHash.isNotBlank()) controller = runCatching { TelegramController(context, apiHash) }.getOrNull()
+        if (apiHash.isNotBlank()) {
+            if (CredentialVault.read(context) != apiHash) CredentialVault.write(context, apiHash)
+            if (controller == null) controller = runCatching { TelegramController(context, apiHash) }.getOrNull()
+        }
     }
     val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
     val status = controller?.status?.collectAsState()?.value ?: "Connect your Telegram account"
@@ -408,31 +426,22 @@ private fun AuthScreen(
                         val countryCodeFocus = remember { FocusRequester() }
                         val numberFocus = remember { FocusRequester() }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box {
-                                OutlinedTextField(
-                                    value = phoneCode,
-                                    onValueChange = { raw -> onPhoneCodeChange(raw.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it else "+$it" }) },
-                                    modifier = Modifier.width(116.dp).focusRequester(countryCodeFocus),
-                                    leadingIcon = { Text(flagForCountry(countries.firstOrNull { it.second == phoneCode }?.first ?: "Bangladesh"), fontSize = 18.sp) },
-                                    trailingIcon = { Icon(Icons.Default.ExpandMore, null, tint = Muted, modifier = Modifier.clickable { countryMenuOpen = true }) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { numberFocus.requestFocus() }),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                DropdownMenu(expanded = countryMenuOpen, onDismissRequest = { countryMenuOpen = false }) {
-                                    countries.forEach { item ->
-                                        DropdownMenuItem(
-                                            text = { Text("${flagForCountry(item.first)}  ${item.first}  ${item.second}") },
-                                            onClick = { onPhoneCodeChange(item.second); countryMenuOpen = false; numberFocus.requestFocus() }
-                                        )
-                                    }
+                            Surface(
+                                modifier = Modifier.width(112.dp).height(56.dp).clickable { countryMenuOpen = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFFF3F8FC),
+                                border = BorderStroke(1.dp, Color(0xFFB8D1E0))
+                            ) {
+                                Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(flagForCountry(countries.firstOrNull { it.second == phoneCode }?.first ?: "Bangladesh"), fontSize = 19.sp)
+                                    Text(phoneCode, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Default.ExpandMore, null, tint = Muted, modifier = Modifier.size(18.dp))
                                 }
                             }
                             OutlinedTextField(
                                 value = phone,
                                 onValueChange = { onPhoneChange(it.filter { ch -> ch.isDigit() }) },
-                                modifier = Modifier.weight(1f).focusRequester(numberFocus).onPreviewKeyEvent { event ->
+                                modifier = Modifier.weight(1f).widthIn(min = 0.dp).focusRequester(numberFocus).onPreviewKeyEvent { event ->
                                     if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && phone.isEmpty()) {
                                         countryCodeFocus.requestFocus(); true
                                     } else false
@@ -441,6 +450,36 @@ private fun AuthScreen(
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 shape = RoundedCornerShape(14.dp)
                             )
+                        }
+                        if (countryMenuOpen) {
+                            Dialog(onDismissRequest = { countryMenuOpen = false }) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(26.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = .85f)),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xEFFFFFFF)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 18.dp)
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text("Choose country", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+                                        LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                                            items(countries) { item ->
+                                                Row(
+                                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                                        .background(Brush.horizontalGradient(listOf(Color(0xDDF4FBFF), Color(0xDDE5F4FC))))
+                                                        .clickable { onPhoneCodeChange(item.second); countryMenuOpen = false; numberFocus.requestFocus() }
+                                                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(flagForCountry(item.first), fontSize = 21.sp)
+                                                    Text(item.first, modifier = Modifier.weight(1f).padding(start = 12.dp), fontSize = 14.sp)
+                                                    Text(item.second, color = TelegramBlue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(17.dp))
                         Button(onClick = onPhoneSubmit, enabled = !busy && phone.filter { it.isDigit() }.length >= 6 && phoneCode.startsWith("+"), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Icon(Icons.Default.Send, null); Text(if (busy) "  Please wait…" else "  Send login code", fontSize = 15.sp) }
