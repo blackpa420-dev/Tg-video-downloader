@@ -508,9 +508,9 @@ private fun ChatMessageBubble(message: TelegramChatMessage, onPlay: () -> Unit) 
                     } else {
                         Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE5EFF7)), contentAlignment = Alignment.Center) {
                             if (!message.thumbnailPath.isNullOrBlank()) AsyncImage(model = File(message.thumbnailPath), contentDescription = null, modifier = Modifier.fillMaxSize())
-                            FilledTonalButton(onClick = onPlay, enabled = message.canSave) {
+                            FilledTonalButton(onClick = onPlay) {
                                 Icon(Icons.Default.Movie, null)
-                                Text(if (message.canSave) "  Play" else "  Restricted")
+                                Text("  Play")
                             }
                         }
                         if (message.mediaKind == "video") {
