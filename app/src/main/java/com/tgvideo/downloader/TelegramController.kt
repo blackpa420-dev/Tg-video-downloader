@@ -110,20 +110,28 @@ class TelegramController(
     private val client: TdClient
 
     init {
+        StartupTrace.mark(context, "before loading TDLib native library")
         System.loadLibrary("tdjni")
+        StartupTrace.mark(context, "TDLib native library loaded")
         client = TdClient(
             filesDir = File(context.filesDir, "telegram-data").absolutePath,
             verbosityLevel = 1,
             apiId = TELEGRAM_API_ID,
             apiHash = apiHash
         )
+        StartupTrace.mark(context, "TDLib client object created")
         scope.launch {
-            client.updates.collect { update -> handleUpdate(update) }
+            client.updates.collect { update ->
+                StartupTrace.mark(context, "received TDLib update: ${update.javaClass.simpleName}")
+                handleUpdate(update)
+            }
         }
         scope.launch {
             client.errors.collect { _error.value = it.message ?: "Telegram internal error" }
         }
+        StartupTrace.mark(context, "before TDLib client.init")
         client.init()
+        StartupTrace.mark(context, "TDLib client.init returned")
     }
 
     private suspend fun handleUpdate(update: TdApi.Update) {
