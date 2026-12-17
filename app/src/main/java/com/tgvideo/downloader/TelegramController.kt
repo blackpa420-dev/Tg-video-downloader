@@ -273,6 +273,25 @@ class TelegramController(
             .onFailure { _error.value = it.message ?: "Could not log out" }
     }
 
+    fun sendTextMessage(chatId: Long, rawText: String) = scope.launch {
+        val text = rawText.trim()
+        if (text.isEmpty()) return@launch
+        runCatching {
+            client.send(
+                TdApi.SendMessage(
+                    chatId, 0, null, null, null,
+                    TdApi.InputMessageText(TdApi.FormattedText(text, null), null, false)
+                )
+            )
+            activeChat?.takeIf { it.id == chatId }?.let {
+                oldestChatMessageId = 0L
+                _chatMessages.value = emptyList()
+                loadChatMessagePage()
+            }
+            _error.value = ""
+        }.onFailure { _error.value = it.message ?: "Message could not be sent" }
+    }
+
     fun loadChats() = scope.launch {
         runCatching {
             client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
