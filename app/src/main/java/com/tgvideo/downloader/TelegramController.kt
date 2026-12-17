@@ -88,6 +88,8 @@ class TelegramController(
     private val _chatMessages = MutableStateFlow<List<TelegramChatMessage>>(emptyList())
     val chatMessages: StateFlow<List<TelegramChatMessage>> = _chatMessages.asStateFlow()
     private var oldestChatMessageId = 0L
+    private var loadingChatHistory = false
+    private var chatHistoryExhausted = false
     private val playbackFileMessages = mutableMapOf<Int, String>()
     private val _videos = MutableStateFlow<List<TelegramVideo>>(emptyList())
     val videos: StateFlow<List<TelegramVideo>> = _videos.asStateFlow()
@@ -325,6 +327,8 @@ class TelegramController(
         _videos.value = emptyList()
         _chatMessages.value = emptyList()
         oldestChatMessageId = 0L
+        loadingChatHistory = false
+        chatHistoryExhausted = false
         loadChatMessages()
         loadOlderVideos()
     }
@@ -335,9 +339,13 @@ class TelegramController(
 
     private suspend fun loadChatMessagePage() {
         val chat = activeChat ?: return
+        if (loadingChatHistory || chatHistoryExhausted) return
+        loadingChatHistory = true
+        try {
         runCatching {
-            val history = client.send(TdApi.GetChatHistory(chat.id, oldestChatMessageId, 0, 50, false))
+            val history = client.send(TdApi.GetChatHistory(chat.id, oldestChatMessageId, 0, 100, false))
             val page = history.messages.asList()
+            if (page.isEmpty()) chatHistoryExhausted = true
             if (page.isNotEmpty()) oldestChatMessageId = page.minOf { it.id }
             val mapped = page.map { message ->
                 var body = ""
@@ -394,16 +402,20 @@ class TelegramController(
             _chatMessages.value = (mapped + _chatMessages.value).distinctBy { it.key }.sortedBy { it.date }
             _status.value = "Loaded ${_chatMessages.value.size} messages"
         }.onFailure { _error.value = it.message ?: "Could not load chat messages" }
+        } finally {
+            loadingChatHistory = false
+        }
     }
 
     fun playChatMedia(message: TelegramChatMessage) = scope.launch {
         val id = message.mediaFileId ?: return@launch
-        // canBeSaved controls forwarding/saving, not whether the user may view media
-        // inside Telegram. Request an in-app cache copy for playback without exposing
-        // a save/export action for protected messages.
+        // Viewing remains available in-app; protected media is never exported or added
+        // to Downloads. TDLib performs the normal client-side media fetch.
         playbackFileMessages[id] = message.key
-        runCatching { client.send(TdApi.DownloadFile(id, 32, 0, 0, true)) }
-            .onFailure { _error.value = it.message ?: "Could not load media for playback" }
+        runCatching {
+            activeChat?.let { client.send(TdApi.OpenMessageContent(it.id, message.messageId)) }
+            client.send(TdApi.DownloadFile(id, 32, 0, 0, false))
+        }.onFailure { _error.value = it.message ?: "Could not load media for playback" }
     }
 
     fun loadOlderVideos() = scope.launch {
