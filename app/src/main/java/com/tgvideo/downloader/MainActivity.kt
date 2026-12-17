@@ -136,7 +136,7 @@ fun TGDownloaderApp() {
     var screen by remember { mutableStateOf("Chats") }
     var selectedChat by remember { mutableStateOf<TelegramChat?>(null) }
     var settingsPage by remember { mutableStateOf("Settings") }
-    BackHandler(enabled = controller?.step?.value == AuthStep.READY) {
+    BackHandler(enabled = true) {
         when {
             drawerOpen -> drawerOpen = false
             screen == "Chat" -> { screen = "Chats"; selectedChat = null }
