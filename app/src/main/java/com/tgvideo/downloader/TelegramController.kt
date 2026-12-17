@@ -279,7 +279,7 @@ class TelegramController(
         runCatching {
             client.send(
                 TdApi.SendMessage(
-                    chatId, 0, null, null, null,
+                    chatId, null, null, null, null,
                     TdApi.InputMessageText(TdApi.FormattedText(text, null), null, false)
                 )
             )
