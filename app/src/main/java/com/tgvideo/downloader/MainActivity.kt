@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDownload
@@ -266,16 +267,15 @@ fun TGDownloaderApp() {
                 else -> {
                     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                         if (screen == "Chat" && selectedChat != null) {
-                            Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("‹", color = TelegramBlue, fontSize = 32.sp, modifier = Modifier.clickable { screen = "Chats"; selectedChat = null }.padding(end = 15.dp))
-                                Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFE6F2FA)), contentAlignment = Alignment.Center) {
-                                    Text(selectedChat!!.title.take(1).uppercase(), color = TelegramBlue, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Column(Modifier.fillMaxWidth().background(Color.White)) {
+                                Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("‹", color = TelegramBlue, fontSize = 32.sp, modifier = Modifier.clickable { screen = "Chats"; selectedChat = null }.padding(end = 15.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(selectedChat!!.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F2D38), maxLines = 1)
+                                        Text("Loaded ${chatMessages.size} messages", fontSize = 12.sp, color = Color(0xFF7B8794), modifier = Modifier.padding(top = 2.dp))
+                                    }
+                                    Text("⋮", fontSize = 24.sp, color = Color(0xFF788695), modifier = Modifier.clickable { drawerOpen = true }.padding(horizontal = 8.dp))
                                 }
-                                Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                                    Text(selectedChat!!.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text(status, fontSize = 11.sp, color = Muted, maxLines = 1)
-                                }
-                                Text("⋮", fontSize = 24.sp, color = Muted, modifier = Modifier.clickable { drawerOpen = true }.padding(horizontal = 8.dp))
                             }
                             LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFFE7EFF8)).padding(horizontal = 10.dp, vertical = 8.dp),
                                 reverseLayout = false, verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -288,24 +288,30 @@ fun TGDownloaderApp() {
                                 }
                                 if (chatMessages.isEmpty()) item { EmptyState("No messages loaded", "This chat has no visible messages in the current history page.") }
                             }
-                            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("＋", color = TelegramBlue, fontSize = 27.sp, modifier = Modifier.clickable {
+                            Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("＋", color = TelegramBlue, fontSize = 28.sp, modifier = Modifier.clickable {
                                     Toast.makeText(context, "Media attachments are being added next.", Toast.LENGTH_SHORT).show()
-                                }.padding(horizontal = 8.dp))
-                                OutlinedTextField(
-                                    value = messageDraft,
-                                    onValueChange = { messageDraft = it },
-                                    modifier = Modifier.weight(1f),
-                                    placeholder = { Text("Message", color = Muted) },
-                                    maxLines = 4,
-                                    shape = RoundedCornerShape(28.dp),
-                                    singleLine = false
-                                )
-                                Text("➤", color = if (messageDraft.isBlank()) Muted else TelegramBlue, fontSize = 25.sp,
-                                    modifier = Modifier.clickable(enabled = messageDraft.isNotBlank()) {
+                                }.padding(end = 13.dp))
+                                Surface(modifier = Modifier.weight(1f).heightIn(min = 54.dp, max = 112.dp), shape = RoundedCornerShape(30.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFF858585))) {
+                                    BasicTextField(
+                                        value = messageDraft,
+                                        onValueChange = { messageDraft = it },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+                                        textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 16.sp, lineHeight = 21.sp),
+                                        cursorBrush = androidx.compose.ui.graphics.SolidColor(TelegramBlue),
+                                        decorationBox = { inner ->
+                                            Box {
+                                                if (messageDraft.isEmpty()) Text("Message", color = Color(0xFF8993A0), fontSize = 16.sp)
+                                                inner()
+                                            }
+                                        }
+                                    )
+                                }
+                                Icon(Icons.Default.Send, contentDescription = "Send message", tint = if (messageDraft.isBlank()) Color(0xFF7B8794) else TelegramBlue,
+                                    modifier = Modifier.padding(start = 13.dp).size(27.dp).clickable(enabled = messageDraft.isNotBlank()) {
                                         controller?.sendTextMessage(selectedChat!!.id, messageDraft)
                                         messageDraft = ""
-                                    }.padding(start = 12.dp, end = 5.dp))
+                                    })
                             }
                         } else {
                             Row(Modifier.fillMaxWidth().background(TelegramBlue).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -611,23 +617,14 @@ private fun SearchField(value: String, onChange: (String) -> Unit, hint: String)
 
 @Composable
 private fun ChatMessageBubble(message: TelegramChatMessage, onPlay: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start
-    ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
         Card(
-            modifier = Modifier.widthIn(max = 340.dp).wrapContentWidth(),
-            shape = RoundedCornerShape(
-                topStart = 18.dp, topEnd = 18.dp,
-                bottomStart = if (message.outgoing) 18.dp else 5.dp,
-                bottomEnd = if (message.outgoing) 5.dp else 18.dp
-            ),
-            colors = CardDefaults.cardColors(
-                containerColor = if (message.outgoing) Color(0xFFDCEFFC) else Color.White
-            ),
+            modifier = Modifier.widthIn(max = 340.dp),
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (message.outgoing) 18.dp else 5.dp, bottomEnd = if (message.outgoing) 5.dp else 18.dp),
+            colors = CardDefaults.cardColors(containerColor = if (message.outgoing) Color(0xFFDDF1FC) else Color.White),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)) {
+            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 5.dp)) {
                 if (message.mediaKind == "video" || message.mediaKind == "photo") {
                     if (message.mediaKind == "video") {
                         if (!message.localPath.isNullOrBlank()) {
@@ -641,75 +638,41 @@ private fun ChatMessageBubble(message: TelegramChatMessage, onPlay: () -> Unit) 
                             }
                             DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
                             AndroidView(
-                                factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = true } },
-                                update = { view -> view.player = exoPlayer },
-                                modifier = Modifier.fillMaxWidth().widthIn(min = 250.dp, max = 320.dp)
-                                    .height(184.dp).clip(RoundedCornerShape(12.dp))
+                                factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = true; controllerAutoShow = true } },
+                                update = { it.player = exoPlayer },
+                                modifier = Modifier.fillMaxWidth().widthIn(min = 245.dp, max = 320.dp).height(184.dp).clip(RoundedCornerShape(12.dp))
                             )
                         } else {
-                            Box(
-                                Modifier.fillMaxWidth().widthIn(min = 250.dp, max = 320.dp)
-                                    .height(184.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFDCEAF5)),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            Box(Modifier.fillMaxWidth().widthIn(min = 245.dp, max = 320.dp).height(184.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE4EFF8)), contentAlignment = Alignment.Center) {
                                 if (!message.thumbnailPath.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = File(message.thumbnailPath),
-                                        contentDescription = "Video thumbnail",
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    AsyncImage(model = File(message.thumbnailPath), contentDescription = "Video thumbnail",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
-                                Surface(
-                                    color = Color(0xFFEBDDF7).copy(alpha = 0.96f),
-                                    shape = RoundedCornerShape(28.dp),
-                                    modifier = Modifier.clickable(onClick = onPlay)
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 22.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.Movie, null, tint = Color(0xFF252331), modifier = Modifier.size(22.dp))
-                                        Text("Play", color = Color(0xFF252331), fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
+                                Surface(color = Color(0xFFEADCF5).copy(alpha = .96f), shape = RoundedCornerShape(28.dp), modifier = Modifier.clickable(onClick = onPlay)) {
+                                    Row(Modifier.padding(horizontal = 22.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Movie, null, tint = Color(0xFF24212C), modifier = Modifier.size(22.dp))
+                                        Text("Play", color = Color(0xFF24212C), fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
                                     }
                                 }
                             }
                         }
-                        Text(
-                            message.mediaName.ifBlank { "Video" },
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = TextPrimary,
-                            modifier = Modifier.padding(top = 9.dp)
-                        )
-                        Text(readableSize(message.mediaSize), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        Text(message.mediaName.ifBlank { "Video" }, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFF263744), modifier = Modifier.padding(top = 9.dp))
+                        Text(readableSize(message.mediaSize), color = Color(0xFF87919C), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                     } else {
                         val photoPath = message.localPath ?: message.thumbnailPath
                         if (!photoPath.isNullOrBlank()) {
-                            AsyncImage(
-                                model = File(photoPath),
-                                contentDescription = "Telegram photo",
-                                modifier = Modifier.fillMaxWidth().widthIn(min = 230.dp, max = 320.dp)
-                                    .height(184.dp).clip(RoundedCornerShape(12.dp))
-                            )
+                            AsyncImage(model = File(photoPath), contentDescription = "Telegram photo",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().widthIn(min = 230.dp, max = 320.dp).heightIn(min = 130.dp, max = 260.dp).clip(RoundedCornerShape(12.dp)))
                         }
                     }
                 }
                 if (message.text.isNotBlank()) {
-                    Text(
-                        message.text,
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        lineHeight = 21.sp,
-                        modifier = Modifier.padding(top = if (message.mediaKind.isNotBlank()) 7.dp else 0.dp)
-                    )
+                    Text(message.text, color = Color(0xFF263744), fontSize = 16.sp, lineHeight = 21.sp,
+                        modifier = Modifier.padding(top = if (message.mediaKind.isNotBlank()) 7.dp else 0.dp))
                 }
-                Text(
-                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.date * 1000L)),
-                    color = Muted,
-                    fontSize = 10.sp,
-                    modifier = Modifier.align(Alignment.End).padding(top = 3.dp)
-                )
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.date * 1000L)),
+                    color = Color(0xFF87919C), fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
             }
         }
     }
