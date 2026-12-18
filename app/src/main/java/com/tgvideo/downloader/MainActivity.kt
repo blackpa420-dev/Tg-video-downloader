@@ -231,9 +231,18 @@ fun TGDownloaderApp() {
                     Button(onClick = { shareStartupDiagnostics(context, startupError, previousStartupStage) }, modifier = Modifier.padding(top = 16.dp)) { Text("Share diagnostic details") }
                     Button(onClick = { StartupTrace.clear(context); startupAttempt++ }, modifier = Modifier.padding(top = 8.dp)) { Text("Retry") }
                 }
-                controller == null -> Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                controller == null -> Column(
+                    Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     CircularProgressIndicator(color = TelegramBlue)
                     Text("Restoring your Telegram session…", color = Muted, modifier = Modifier.padding(top = 14.dp))
+                    Text("Current checkpoint: ${StartupTrace.read(context)}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 16.dp))
+                    Text("Previous checkpoint: $previousStartupStage", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    Button(onClick = { shareStartupDiagnostics(context, "App is still restoring the Telegram session", previousStartupStage) }, modifier = Modifier.padding(top = 14.dp)) {
+                        Text("Share diagnostic details")
+                    }
                 }
                 step != AuthStep.READY -> AuthScreen(step, status, error, phone, phoneCode, code, password, email, emailCode,
                     { phone = it }, { phoneCode = it }, { code = it }, { password = it }, { email = it }, { emailCode = it },
