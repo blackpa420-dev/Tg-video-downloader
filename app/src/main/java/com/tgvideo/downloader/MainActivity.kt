@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.DisposableEffect
 import java.io.File
 import java.text.DateFormat
@@ -152,8 +153,13 @@ fun TGDownloaderApp() {
             else -> { /* Keep the app on its home screen instead of exiting. */ }
         }
     }
-    val profileName = controller?.profileName?.collectAsState()?.value ?: "Telegram account"
-    val profileAvatarPath = controller?.profileAvatarPath?.collectAsState()?.value
+    // Keep collectAsState calls unconditional and in a stable composition order.
+    // Nullable safe-call chains around composable collectAsState() can corrupt slot reuse
+    // when the controller changes from null to non-null during startup.
+    val profileNameFlow = remember(controller) { controller?.profileName ?: MutableStateFlow("Telegram account") }
+    val profileAvatarFlow = remember(controller) { controller?.profileAvatarPath ?: MutableStateFlow<String?>(null) }
+    val profileName = profileNameFlow.collectAsState().value
+    val profileAvatarPath = profileAvatarFlow.collectAsState().value
     LaunchedEffect(apiHash, startupAttempt) {
         if (apiHash.isNotBlank() && controller == null) {
             if (StartupTrace.isInterrupted(previousStartupStage) && startupAttempt == 0) {
@@ -179,11 +185,16 @@ fun TGDownloaderApp() {
                 }
         }
     }
-    val step = controller?.step?.collectAsState()?.value ?: AuthStep.CONFIG
-    val status = controller?.status?.collectAsState()?.value ?: "Connect your Telegram account"
-    val error = controller?.error?.collectAsState()?.value.orEmpty()
-    val chats = controller?.chats?.collectAsState()?.value.orEmpty()
-    val chatMessages = controller?.chatMessages?.collectAsState()?.value.orEmpty()
+    val stepFlow = remember(controller) { controller?.step ?: MutableStateFlow(AuthStep.CONFIG) }
+    val statusFlow = remember(controller) { controller?.status ?: MutableStateFlow("Connect your Telegram account") }
+    val errorFlow = remember(controller) { controller?.error ?: MutableStateFlow("") }
+    val chatsFlow = remember(controller) { controller?.chats ?: MutableStateFlow(emptyList<TelegramChat>()) }
+    val messagesFlow = remember(controller) { controller?.chatMessages ?: MutableStateFlow(emptyList<TelegramChatMessage>()) }
+    val step = stepFlow.collectAsState().value
+    val status = statusFlow.collectAsState().value
+    val error = errorFlow.collectAsState().value
+    val chats = chatsFlow.collectAsState().value
+    val chatMessages = messagesFlow.collectAsState().value
     val chatListState = rememberLazyListState()
     var initialChatScrollKey by remember { mutableStateOf("") }
     LaunchedEffect(screen, selectedChat?.id, chatMessages.size) {
@@ -193,8 +204,10 @@ fun TGDownloaderApp() {
             initialChatScrollKey = chatKey
         }
     }
-    val downloads = controller?.downloads?.collectAsState()?.value.orEmpty()
-    val busy = controller?.busy?.collectAsState()?.value ?: false
+    val downloadsFlow = remember(controller) { controller?.downloads ?: MutableStateFlow(emptyList<TelegramVideo>()) }
+    val busyFlow = remember(controller) { controller?.busy ?: MutableStateFlow(false) }
+    val downloads = downloadsFlow.collectAsState().value
+    val busy = busyFlow.collectAsState().value
 
     MaterialTheme(
         colorScheme = lightColorScheme(primary = TelegramBlue, onPrimary = Color.White, secondary = Color(0xFF35A7DE),
