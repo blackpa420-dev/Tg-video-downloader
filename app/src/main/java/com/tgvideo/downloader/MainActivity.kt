@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -225,7 +227,9 @@ fun TGDownloaderApp() {
                     Text("Telegram could not start", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(startupError, color = Muted, modifier = Modifier.padding(top = 12.dp))
                     Text("Last startup checkpoint: ${StartupTrace.read(context)}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
-                    Button(onClick = { StartupTrace.clear(context); startupAttempt++ }, modifier = Modifier.padding(top = 18.dp)) { Text("Retry") }
+                    Text("Previous process checkpoint: $previousStartupStage", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    Button(onClick = { shareStartupDiagnostics(context, startupError, previousStartupStage) }, modifier = Modifier.padding(top = 16.dp)) { Text("Share diagnostic details") }
+                    Button(onClick = { StartupTrace.clear(context); startupAttempt++ }, modifier = Modifier.padding(top = 8.dp)) { Text("Retry") }
                 }
                 controller == null -> Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(color = TelegramBlue)
@@ -715,6 +719,26 @@ private fun EmptyState(title: String, subtitle: String) {
     }
 }
 
+private fun shareStartupDiagnostics(context: Context, error: String, previousStage: String) {
+    val version = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+    }.getOrDefault("unknown")
+    val report = listOf(
+        "Telegram startup diagnostics",
+        "App version: $version",
+        "Device: ${Build.MANUFACTURER} ${Build.MODEL}",
+        "Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
+        "Previous process checkpoint: $previousStage",
+        "Current checkpoint: ${StartupTrace.read(context)}",
+        "Startup message: $error"
+    ).joinToString("\n")
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Telegram app startup diagnostics")
+        putExtra(Intent.EXTRA_TEXT, report)
+    }
+    context.startActivity(Intent.createChooser(send, "Share diagnostic details"))
+}
 private fun readableSize(bytes: Long): String {
     if (bytes <= 0) return "Size unknown"
     val mb = bytes / (1024.0 * 1024.0)
