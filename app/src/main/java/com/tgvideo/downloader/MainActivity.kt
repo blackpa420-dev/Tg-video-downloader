@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -199,6 +200,13 @@ fun TGDownloaderApp() {
     val chatMessages = messagesFlow.collectAsState().value
     val chatListState = rememberLazyListState()
     var initialChatScrollKey by remember { mutableStateOf("") }
+    LaunchedEffect(screen, selectedChat?.id, chatMessages.size, chatListState.firstVisibleItemIndex, initialChatScrollKey) {
+        val chatKey = selectedChat?.id?.toString().orEmpty()
+        if (screen == "Chat" && chatKey.isNotBlank() && chatMessages.isNotEmpty() &&
+            initialChatScrollKey == chatKey && chatListState.firstVisibleItemIndex <= 1) {
+            controller?.loadOlderChatMessages()
+        }
+    }
     LaunchedEffect(screen, selectedChat?.id, chatMessages.size) {
         val chatKey = selectedChat?.id?.toString().orEmpty()
         if (screen == "Chat" && chatKey.isNotBlank() && chatMessages.isNotEmpty() && initialChatScrollKey != chatKey) {
@@ -265,7 +273,7 @@ fun TGDownloaderApp() {
                     { controller?.submitCode(code) }, { controller?.submitPassword(password) },
                     { controller?.submitEmail(email) }, { controller?.submitEmailCode(emailCode) }, busy)
                 else -> {
-                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                         if (screen == "Chat" && selectedChat != null) {
                             Column(Modifier.fillMaxWidth().background(Color.White)) {
                                 Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -279,10 +287,6 @@ fun TGDownloaderApp() {
                             }
                             LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFFE7EFF8)).padding(horizontal = 10.dp, vertical = 8.dp),
                                 reverseLayout = false, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                item {
-                                    Text("LOAD OLDER MESSAGES", color = TelegramBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.fillMaxWidth().clickable { controller?.loadOlderChatMessages() }.padding(12.dp))
-                                }
                                 items(chatMessages, key = { it.key }) { message ->
                                     ChatMessageBubble(message, onPlay = { controller?.playChatMedia(message) })
                                 }
